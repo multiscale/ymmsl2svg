@@ -21,7 +21,7 @@ text {
     stroke: #000;
     stroke-width: ${component_border};
 }
-.ComponentBlock_group text {
+.ComponentBlock text {
     text-anchor: middle;
     dominant-baseline: middle;
 }
