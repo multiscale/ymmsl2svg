@@ -3,9 +3,6 @@ from dataclasses import dataclass
 
 @dataclass
 class Settings:
-    debug: bool = False
-    """Enable debug visualizations."""
-
     model_border: float = 2
     """Border width of the model."""
 
