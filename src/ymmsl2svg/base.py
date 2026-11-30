@@ -21,4 +21,4 @@ class SvgBlock:
 
     def to_svg(self) -> svg.G:
         """Create and return the SVG group to represent this object."""
-        return svg.G(class_=[type(self).__name__ + "_group"], elements=[])
+        return svg.G(class_=[type(self).__name__], elements=[])
