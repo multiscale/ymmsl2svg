@@ -68,8 +68,7 @@ the address printed in the terminal, `http://127.0.0.1:8765`, into your browser.
 `--no-open-browser` if you don't want a browser to open automatically. If that address
 is already in use, choose another number with `--port`, for example `--port 12345`.
 
-Use `--debug` to enable debug visualizations. Run `ymmsl2svg-live --help` for all
-options.
+Run `ymmsl2svg-live --help` for all options.
 
 ## Roadmap
 

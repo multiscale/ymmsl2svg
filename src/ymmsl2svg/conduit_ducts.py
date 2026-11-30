@@ -509,5 +509,4 @@ class ConduitDuct(SvgBlock):
         width += self.vlanes_in.set_pos(offset + width, lane_width)
         self.width = width
 
-        # Only for debug visualization, our conduits can extend below
         self.height = settings.component_height

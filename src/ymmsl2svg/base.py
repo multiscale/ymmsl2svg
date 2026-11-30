@@ -1,14 +1,12 @@
 import svg
 
-from ymmsl2svg.settings import settings
-
 
 class SvgBlock:
     """Base class for block visualizations.
 
     Block visualizations are a rectangle containing further elements.
-    This base class creates a group with a rectangle for debugging purposes. Derived
-    classes are responsible for creating sub-components and adding those to the group.
+    This base class creates an empty group. Derived classes are responsible for
+    creating sub-components and adding those to the group.
     """
 
     def __init__(self):
@@ -23,14 +21,4 @@ class SvgBlock:
 
     def to_svg(self) -> svg.G:
         """Create and return the SVG group to represent this object."""
-        group = svg.G(class_=[type(self).__name__ + "_group"], elements=[])
-        if settings.debug:
-            rect = svg.Rect(
-                class_=[type(self).__name__],
-                x=self.x,
-                y=self.y,
-                width=self.width,
-                height=self.height,
-            )
-            group.elements = [rect]
-        return group
+        return svg.G(class_=[type(self).__name__ + "_group"], elements=[])

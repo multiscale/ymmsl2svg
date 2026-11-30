@@ -6,7 +6,6 @@ from typing import TextIO
 import click
 
 from ymmsl2svg import ymmsl2svg
-from ymmsl2svg.settings import settings
 
 _path_type = click.Path(exists=True, path_type=Path)
 
@@ -14,9 +13,8 @@ _path_type = click.Path(exists=True, path_type=Path)
 @click.command(no_args_is_help=True)
 @click.argument("ymmsl_files", nargs=-1, required=True, type=_path_type)
 @click.option("-o", "--output", type=click.File("w"), help="Output file name.")
-@click.option("-d", "--debug", default=False, help="Enable debug visualizations.")
 @click.version_option()
-def main(ymmsl_files: list[Path], output: TextIO | None, debug: bool):
+def main(ymmsl_files: list[Path], output: TextIO | None):
     """Generate an SVG visualization for the provided yMMSL.
 
     By default the generated SVG is printed to the console output. Use the -o/--output
@@ -33,7 +31,6 @@ def main(ymmsl_files: list[Path], output: TextIO | None, debug: bool):
             "Stacking multiple yMMSL files is not yet implemented"
         )
 
-    settings.debug = debug
     svg = ymmsl2svg(ymmsl_files[0])
 
     if output is None:
