@@ -35,13 +35,11 @@ class ModelBlock(SvgBlock):
         }
 
         # Determine timelines
-        self.root_timeline_tree = build_timeline_tree(self.model)
+        self.timeline_tree = build_timeline_tree(self.model)
 
         # Create graph components
         self.timeline_layer = TimelineLayer()
-        self.timeline_block = TimelineBlock(
-            self.root_timeline_tree, self.timeline_layer
-        )
+        self.timeline_block = TimelineBlock(self.timeline_tree, self.timeline_layer)
 
         # Route conduits
         self.components = self.timeline_block.map_components()
