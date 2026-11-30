@@ -37,13 +37,13 @@ class ModelBlock(SvgBlock):
         }
 
         # Determine timelines
-        self.root_timeline_tree = build_timeline_tree(self.model)
+        self.timeline_tree = build_timeline_tree(self.model)
 
         # Create graph components
         self.timeline_layer = TimelineLayer()
         self.top_conduit_duct = TopConduitDuct(None)
         self.timeline_block = TimelineBlock(
-            self.root_timeline_tree, self.timeline_layer, self.top_conduit_duct
+            self.timeline_tree, self.timeline_layer, self.top_conduit_duct
         )
 
         # Route conduits
@@ -182,8 +182,7 @@ class ModelBlock(SvgBlock):
         self.timeline_layer.calc_layout()
         self.width = self.timeline_block.width + 4 * pm
         self.height = self.timeline_block.height + 4 * pm
-        self.timeline_block.moveto(2 * pm, 2 * pm)
-        self.timeline_block.calc_origin((0, 0))
+        self.timeline_block.x = self.timeline_block.y = 2 * pm
         duct = self.top_conduit_duct
         duct.x, duct.y = 2 * pm, 2 * pm
         duct.width = self.timeline_block.width
@@ -214,7 +213,5 @@ class ModelBlock(SvgBlock):
                 title = svg.Title(text=str(name))
                 group.elements.append(svg.Use(href=useid, x=x, y=y, elements=[title]))
         group.elements.append(self.timeline_block.to_svg())
-        # After the root timeline, which it lies on top of
-        group.elements.append(self.top_conduit_duct.to_svg())
         group.elements.append(self.router.to_svg())
         return group

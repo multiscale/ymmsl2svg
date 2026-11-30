@@ -77,6 +77,7 @@ class ComponentBlock(SvgBlock):
         """Attach a subtimeline below this component, with the O_I and S ports of this
         component that send/receive in it."""
         self.subtimelines.append(subtimeline)
+        subtimeline.parent = self
         group = HorizontalPortGroup(self, subtimeline)
         self.o_i_s_groups.append(group)
         # The ports are positioned and drawn in the frame of the subtimeline
@@ -145,33 +146,36 @@ class ComponentBlock(SvgBlock):
             group.x, group.y, group.height = x, self.y, self.component_height
             group.calc_layout()
 
-        # The O_I and S ports go right below the component, the subtimelines below
-        # them.
-        self._place_subtimelines()
+        # The O_I and S ports go right below the component, the subtimelines below them
+        self._calc_subtimeline_layout()
         self.height = self.component_height + self.o_i_s_height
 
-    def _place_subtimelines(self) -> None:
-        """Place the subtimelines below this component, side by side from left to right.
+    def _calc_subtimeline_layout(self) -> None:
+        """Lay out the subtimelines below this component, side by side, left to right.
 
         Each subtimeline gets a segment of the component's width, as wide as the
-        subtimeline itself. Leftover width goes to the last segment. The row for
-        conduits below this component spans all segments, at the top of the
-        subtimelines.
+        subtimeline itself. The segments are centered below the component. The O_I and
+        S ports for each subtimeline go right below the component, above its segment.
+        The row for conduits below this component spans the component's width, at the
+        top of the subtimelines.
         """
         if self.subtimelines:
             duct = self.subtimeline_duct
             duct.x, duct.width = self.component_x, self.component_width
             duct.y = self.layer.height
             duct.height = self.subtimelines[0].layer.conduitduct_height
-        x = self.component_x
+        subtimelines_width = sum(subtl.width for subtl in self.subtimelines)
+        x = self.component_x + (self.component_width - subtimelines_width) / 2
         top = self.y + self.component_height
-        for i, subtimeline in enumerate(self.subtimelines):
-            if i == len(self.subtimelines) - 1:
-                width = self.component_x + self.component_width - x
-            else:
-                width = subtimeline.width
-            subtimeline.place(x, width, top)
-            x += width
+        for subtl, group in zip(self.subtimelines, self.o_i_s_groups, strict=True):
+            # The subtimeline is aligned with its timeline layer, so it may be lower
+            # than the bottom of the port group: the conduits then extend up to the
+            # ports.
+            subtl.x, subtl.y = x, self.layer.height
+            # The port group is positioned in the frame of the subtimeline
+            group.x, group.y, group.width = 0, top - subtl.y, subtl.width
+            group.calc_layout()
+            x += subtl.width
 
     @property
     def o_i_s_height(self) -> float:

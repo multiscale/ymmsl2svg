@@ -19,11 +19,7 @@ class TimelineBlock(SvgBlock):
     """
 
     def __init__(
-        self,
-        tree: TimelineTree,
-        layer: TimelineLayer,
-        top_conduit_duct: TopConduitDuct,
-        parent: ComponentBlock | None = None,
+        self, tree: TimelineTree, layer: TimelineLayer, top_conduit_duct: TopConduitDuct
     ) -> None:
         super().__init__()
 
@@ -34,13 +30,10 @@ class TimelineBlock(SvgBlock):
             )
         self.layer = layer
         layer.add(self)
-        self.parent = parent
 
-        self.offset: tuple[float, float] = (0, 0)
-        """Position of this timeline in the frame of its parent's timeline (see
-        moveto)."""
-        self.origin: tuple[float, float] = (0, 0)
-        """Position of this timeline in the frame of the model (see calc_origin)."""
+        self.parent: ComponentBlock | None = None
+        """Parent component of this timeline (set by ComponentBlock.add_subtimeline),
+        None for the root timeline."""
 
         self.top_conduit_duct = top_conduit_duct
         """Row for conduits above this timeline, shared with its sibling subtimelines
@@ -55,25 +48,24 @@ class TimelineBlock(SvgBlock):
         ComponentBlock.add_subtimeline), None for the root timeline."""
 
         # Order of components is determined by TimelineTree. Each component gets the
-        # subtimelines that its O_I and S ports send/receive in.
+        # subtimelines that its O_I and S ports send/receive in. These share the row
+        # below the component, so they are created with the component.
         self.components: list[ComponentBlock] = []
+        self.subtimelines: list[TimelineBlock] = []
         for i, component in enumerate(tree.components):
             cblock = ComponentBlock(
                 component, self, self.conduit_ducts[i], self.conduit_ducts[i + 1]
             )
             for subtree in tree.children.values():
-                if component in subtree.parent_ports:
+                ports = subtree.parent_ports.get(component)
+                if ports:
                     subtimeline = TimelineBlock(
-                        subtree, layer.next_layer(), cblock.subtimeline_duct, cblock
+                        subtree, layer.next_layer(), cblock.subtimeline_duct
                     )
-                    cblock.add_subtimeline(subtimeline, subtree.parent_ports[component])
+                    self.subtimelines.append(subtimeline)
+                    cblock.add_subtimeline(subtimeline, ports)
             assert len(cblock.ports) == len(component.ports)
             self.components.append(cblock)
-
-    @property
-    def subtimelines(self) -> list["TimelineBlock"]:
-        """All direct subtimelines, of all components in this timeline."""
-        return [subtl for c in self.components for subtl in c.subtimelines]
 
     def _iter_cd_and_components(self) -> Iterator[ConduitDuct | ComponentBlock]:
         """Iterate over all ConduitDucts and ComponentBlocks (left to right)."""
@@ -135,56 +127,25 @@ class TimelineBlock(SvgBlock):
         for duct in self.conduit_ducts:
             duct.height = self.height - duct.y
 
-    def place(self, x: float, width: float, top: float) -> None:
-        """Place this subtimeline below its parent component, and lay out the parent's
-        O_I and S ports above it.
-
-        Args:
-            x: x-position of the segment of the parent component reserved for this
-                subtimeline, in the frame of the parent's timeline.
-            width: Width of that segment.
-            top: y-position of the bottom of the parent component rectangle, in the
-                frame of the parent's timeline.
-        """
-        assert self.parent is not None and self.port_group is not None
-        # The subtimeline is aligned with its timeline layer, so it may be lower than
-        # the bottom of the port group: the conduits then extend up to the ports.
-        subtimeline_y = self.parent.layer.height
-        self.moveto(x, subtimeline_y)
-        self.port_group.x = 0
-        self.port_group.y = top - subtimeline_y
-        self.port_group.width = width
-        self.port_group.calc_layout()
-
-    def moveto(self, x: float, y: float) -> None:
-        """Move the complete subtimeline, by translating the containing SVG group (see
-        to_svg)."""
-        self.offset = (x, y)
-
-    def calc_origin(self, parent_origin: tuple[float, float]) -> None:
-        """Set the position of this timeline and its subtimelines in the frame of the
-        model, given the position of the parent's timeline."""
-        self.origin = (
-            parent_origin[0] + self.offset[0],
-            parent_origin[1] + self.offset[1],
-        )
-        for subtimeline in self.subtimelines:
-            subtimeline.calc_origin(self.origin)
+    @property
+    def origin(self) -> tuple[float, float]:
+        """Position of this timeline in the frame of the model."""
+        if self.parent is None:
+            return (self.x, self.y)
+        parent_x, parent_y = self.parent.timeline.origin
+        return (parent_x + self.x, parent_y + self.y)
 
     def to_svg(self) -> svg.G:
-        """Build the SVG representing this timeline."""
+        """Build the SVG representing this timeline.
+
+        The contents of a timeline are laid out in its own frame, so the group is
+        translated to (self.x, self.y).
+        """
         group = super().to_svg()
         assert group.elements is not None
-        # Add sub-elements
+        group.transform = [svg.Translate(self.x, self.y)]
         if self.port_group is not None:
             group.elements.append(self.port_group.to_svg())
-        group.elements.extend(item.to_svg() for item in self._iter_cd_and_components())
+        group.elements.extend(component.to_svg() for component in self.components)
         group.elements.extend(tl.to_svg() for tl in self.subtimelines)
-        # The rows below the components lie on top of their subtimelines: draw them
-        # afterwards, so they stay visible in debug mode
-        group.elements.extend(
-            c.subtimeline_duct.to_svg() for c in self.components if c.subtimelines
-        )
-        # Set translation
-        group.transform = [svg.Translate(*self.offset)]
         return group

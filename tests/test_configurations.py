@@ -1,10 +1,8 @@
 from pathlib import Path
 
 import pytest
-from pytest import MonkeyPatch
 
 from ymmsl2svg import ymmsl2svg
-from ymmsl2svg.settings import settings
 
 test_ymmsl_folder = Path(__file__).parent / "configurations"
 configuration_files = list(test_ymmsl_folder.glob("*.ymmsl"))
@@ -37,19 +35,14 @@ def gen_index() -> str:
         "  padding:5px;"
         "  justify-items: center;"
         "}"
-        "#debug:not(:checked) ~ div .debug {display:none;}"
-        "#debug:checked ~ div .nodebug {display:none;}"
         "</style></head><body>"
-        "<input type='checkbox' id='debug'/><label for='debug'>Show debug</label>"
         "<h1>Generated SVG for tests</h1>"
         "<div class='flex-grid'>"
     ]
     for srcpath in configuration_files:
-        output = outfile(srcpath, False).name
+        output = outfile(srcpath).name
         html.append(f"<div><h2>{output}</h2>")
-        html.append(f"<a class='nodebug' href='{output}'><image src='{output}'/></a>")
-        output = outfile(srcpath, True).name
-        html.append(f"<a class='debug' href='{output}'><image src='{output}'/></a>")
+        html.append(f"<a href='{output}'><image src='{output}'/></a>")
         html.append("</div>")
     html.append("</div></body></html>")
     return "".join(html)
@@ -59,14 +52,11 @@ def _fname(path: Path) -> str:
     return path.name
 
 
-def outfile(srcpath: Path, debug: bool) -> Path:
-    suffix = ".debug.svg" if debug else ".svg"
-    return svg_output_folder / srcpath.with_suffix(suffix).name
+def outfile(srcpath: Path) -> Path:
+    return svg_output_folder / srcpath.with_suffix(".svg").name
 
 
 @pytest.mark.parametrize("path", configuration_files, ids=_fname)
-@pytest.mark.parametrize("debug", [False, True], ids=["nodebug", "debug"])
-def test_ymmsl2svg(monkeypatch: MonkeyPatch, path: Path, debug: bool) -> None:
-    monkeypatch.setattr(settings, "debug", debug)
+def test_ymmsl2svg(path: Path) -> None:
     svg = ymmsl2svg(path)
-    outfile(path, debug).write_text(str(svg))
+    outfile(path).write_text(str(svg))

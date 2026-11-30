@@ -14,7 +14,6 @@ from click.testing import CliRunner
 
 from ymmsl2svg.live import cli
 from ymmsl2svg.live.server import Viewer, make_server
-from ymmsl2svg.settings import settings
 
 configurations = Path(__file__).parent / "configurations"
 
@@ -133,9 +132,7 @@ def test_server_rejects_foreign_host(connect) -> None:
     assert conn.getresponse().status == 403
 
 
-def test_cli_reports_port_in_use(ymmsl_file: Path, monkeypatch) -> None:
-    # The command sets the global settings.debug; restore it afterwards
-    monkeypatch.setattr(settings, "debug", settings.debug)
+def test_cli_reports_port_in_use(ymmsl_file: Path) -> None:
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))
         taken.listen()
