@@ -508,5 +508,3 @@ class ConduitDuct(SvgBlock):
         width += self.vlanes_transfer.set_pos(offset + width, lane_width)
         width += self.vlanes_in.set_pos(offset + width, lane_width)
         self.width = width
-
-        self.height = settings.component_height

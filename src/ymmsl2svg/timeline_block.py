@@ -134,19 +134,15 @@ class TimelineBlock(SvgBlock):
     def to_svg(self) -> svg.G:
         """Build the SVG representing this timeline.
 
-        The contents of a timeline are laid out in its own frame, so they are drawn in
-        a group that is translated to (self.x, self.y).
+        The contents of a timeline are laid out in its own frame, so the group is
+        translated to (self.x, self.y).
         """
         group = super().to_svg()
         assert group.elements is not None
-        contents = svg.G(transform=[svg.Translate(self.x, self.y)], elements=[])
-        assert contents.elements is not None
+        group.transform = [svg.Translate(self.x, self.y)]
         if self.port_group is not None:
-            contents.elements.append(self.port_group.to_svg())
-        contents.elements.extend(
-            item.to_svg() for item in self._iter_cd_and_components()
-        )
-        contents.elements.extend(tl.to_svg() for tl in self.subtimelines)
-        contents.elements.append(self.top_conduit_duct.to_svg())
-        group.elements.append(contents)
+            group.elements.append(self.port_group.to_svg())
+        group.elements.extend(component.to_svg() for component in self.components)
+        group.elements.extend(tl.to_svg() for tl in self.subtimelines)
+        group.elements.append(self.top_conduit_duct.to_svg())
         return group
