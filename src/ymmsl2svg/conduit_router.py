@@ -1,11 +1,9 @@
-"""Routing of conduits over the grid of ducts (see conduit_ducts).
+"""Routing of conduits over the grid of ducts (see conduit_duct_grid).
 
 Routing happens in three steps:
 
-1. Path: for each conduit, find the sequence of ducts with the fewest bends from its
-   sending to its receiving port (_find_path). The ducts form a graph: a column
-   connects to the row above its timeline, and to the rows below its neighbouring
-   components; a row connects to the columns below it, and to the columns at its ends.
+1. Path: for each conduit, find the sequence of ducts in the grid with the fewest
+   bends from its sending to its receiving port (_find_path).
 2. Lanes: each duct assigns a lane to each net passing through it (see
    Duct.assign_lanes).
 3. Drawing: a conduit goes along its lane in each duct, so its path alternates between
@@ -21,24 +19,14 @@ from typing import TYPE_CHECKING
 import svg
 from ymmsl.v0_2 import Conduit, Operator, Reference
 
-from ymmsl2svg.conduit_ducts import (
-    Attachment,
-    Duct,
-    HorizontalDuct,
-    Side,
-    VerticalDuct,
-)
+from ymmsl2svg.conduit_duct_grid import COLUMN_TOP, DuctGrid
+from ymmsl2svg.conduit_ducts import Attachment, Duct, HorizontalDuct, Side
 from ymmsl2svg.port_groups import HorizontalPortGroup, PortBlock
 from ymmsl2svg.settings import settings
 
 if TYPE_CHECKING:
     from ymmsl2svg.model_block import ModelBlock
-    from ymmsl2svg.timeline_block import TimelineBlock
 
-COLUMN_TOP = -1e6
-"""Attachment key of the top end of a column (where it meets the row above)."""
-COLUMN_ROW_BELOW = 1e6
-"""Attachment key in a column of the row below a neighbouring component."""
 COLUMN_LEVEL = 2e6
 """Difference between the attachment keys in a column of the ports of components one
 timeline level apart (see _side_port_ends)."""
@@ -113,23 +101,8 @@ class ConduitRouter:
 
     def __init__(self, model_block: "ModelBlock") -> None:
         self.model_block = model_block
-        root = model_block.timeline_block
-
-        self._order: dict[VerticalDuct, int] = {}
-        """Order of all columns from left to right, used as attachment key in rows."""
-        self._depth: dict[Duct, int] = {model_block.top_duct: 0}
-        """Nesting depth of the timeline of each column, or below each row."""
-        self._number_columns(root, itertools.count(), 0)
-        self._root_ends = (-1, len(self._order))
-        """Attachment keys of the left and right end of the root row."""
-
-        self._links: dict[Duct, list[tuple[Attachment, Duct, Attachment]]] = {}
-        """Per duct: (exit, neighbouring duct, entry into the neighbour)."""
-        self._components_below: dict[HorizontalDuct, set[Reference]] = {}
-        """Per row below a component: that component and all components below it."""
-        self._left_column_order: dict[HorizontalDuct, int] = {}
-        """Per row below a component: order of the column left of that component."""
-        self._add_links(root)
+        self.grid = DuctGrid(model_block.top_duct, model_block.timeline_block)
+        """Grid of ducts that the conduits are routed over."""
 
         self.routes: list[ConduitRoute] = []
         nets: dict[Reference, ConduitNet] = {}
@@ -192,11 +165,7 @@ class ConduitRouter:
     def _assignment_order(self, duct: Duct) -> tuple[int, bool, int]:
         """Sort key for the order of assigning lanes (see __init__): deepest first,
         columns before rows, then from left to right."""
-        if isinstance(duct, VerticalDuct):
-            x = self._order[duct]
-        else:
-            x = self._left_column_order.get(duct, -1)  # type: ignore[arg-type]
-        return -self._depth[duct], duct.horizontal, x
+        return -self.grid.depth(duct), duct.horizontal, self.grid.order(duct)
 
     def _neighbouring_rows(self) -> dict[Duct, list[tuple[ConduitNet, Duct]]]:
         """Per row: the nets that cross a column into another row at the same depth,
@@ -207,62 +176,11 @@ class ConduitRouter:
                 if (
                     a.duct.horizontal
                     and c.duct.horizontal
-                    and self._depth[a.duct] == self._depth[c.duct]
+                    and self.grid.depth(a.duct) == self.grid.depth(c.duct)
                 ):
                     neighbours.setdefault(a.duct, []).append((route.net, c.duct))
                     neighbours.setdefault(c.duct, []).append((route.net, a.duct))
         return neighbours
-
-    def _number_columns(self, timeline: "TimelineBlock", counter, depth: int) -> None:
-        """Number the columns of a timeline and its subtimelines from left to right,
-        and register the depth of all ducts."""
-        for i, column in enumerate(timeline.vertical_ducts):
-            self._order[column] = next(counter)
-            self._depth[column] = depth
-            if i < len(timeline.components):
-                component = timeline.components[i]
-                self._depth[component.subtimeline_duct] = depth + 1
-                for subtimeline in component.subtimelines:
-                    self._number_columns(subtimeline, counter, depth + 1)
-
-    def _link(self, a: Duct, exit_a: Attachment, b: Duct, entry_b: Attachment) -> None:
-        """Connect two ducts, in both directions."""
-        self._links.setdefault(a, []).append((exit_a, b, entry_b))
-        self._links.setdefault(b, []).append((entry_b, a, exit_a))
-
-    def _add_links(self, timeline: "TimelineBlock") -> None:
-        """Connect the ducts of a timeline and its subtimelines."""
-        row = timeline.top_duct
-        for column in timeline.vertical_ducts:
-            self._link(
-                column,
-                Attachment(COLUMN_TOP, None),
-                row,
-                Attachment(self._order[column], "down", column),
-            )
-        for i, component in enumerate(timeline.components):
-            if not component.subtimelines:
-                continue
-            row_below = component.subtimeline_duct
-            left, right = timeline.vertical_ducts[i], timeline.vertical_ducts[i + 1]
-            self._link(
-                row_below,
-                Attachment(self._order[left], None),
-                left,
-                Attachment(COLUMN_ROW_BELOW, "right", row_below),
-            )
-            self._link(
-                row_below,
-                Attachment(self._order[right], None),
-                right,
-                Attachment(COLUMN_ROW_BELOW, "left", row_below),
-            )
-            below = {component.component.name}
-            for subtimeline in component.subtimelines:
-                below.update(subtimeline.map_components())
-                self._add_links(subtimeline)
-            self._components_below[row_below] = below
-            self._left_column_order[row_below] = self._order[left]
 
     def _port(self, conduit: Conduit, sending: bool) -> PortBlock | None:
         """The sending or receiving port of a conduit, None for a model port."""
@@ -290,10 +208,10 @@ class ConduitRouter:
         subtimeline = port.group.subtimeline
         if port.operator is Operator.O_I:
             column = subtimeline.vertical_ducts[0]
-            key = self._order[column] + 0.5
+            key = self.grid.order(column) + 0.5
         else:
             column = subtimeline.vertical_ducts[-1]
-            key = self._order[column] - 0.5
+            key = self.grid.order(column) - 0.5
         return [
             (column, Attachment(COLUMN_TOP, None)),
             (component.subtimeline_duct, Attachment(key, "up")),
@@ -343,7 +261,7 @@ class ConduitRouter:
         operator = self.model_block.model.ports[name].operator
         if operator not in (Operator.F_INIT, Operator.O_F):
             return []  # Model S and O_I ports are not supported
-        end = self._root_ends[0 if operator is Operator.F_INIT else 1]
+        end = self.grid.root_ends[0 if operator is Operator.F_INIT else 1]
         return [(self._root_row, Attachment(end, None))]
 
     def _allowed(self, duct: Duct, conduit: Conduit) -> bool:
@@ -352,7 +270,7 @@ class ConduitRouter:
         The row below a component is only used by conduits from or to that component
         or a component below it, other conduits go over the component.
         """
-        below = self._components_below.get(duct)  # type: ignore[arg-type]
+        below = self.grid.components_below(duct)
         if below is None:
             return True
         return (
@@ -395,7 +313,7 @@ class ConduitRouter:
                 heapq.heappush(
                     heap, (bends, travel_end, next(counter), None, None, (item, exit))
                 )
-            for exit, neighbour, neighbour_entry in self._links.get(duct, []):
+            for exit, neighbour, neighbour_entry in self.grid.links(duct):
                 if self._allowed(neighbour, conduit):
                     heapq.heappush(
                         heap,
