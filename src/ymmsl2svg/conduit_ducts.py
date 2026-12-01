@@ -1,3 +1,18 @@
+"""Ducts: the open strips between components that conduits run through.
+
+- A VerticalDuct runs between two components of a timeline: each component sits
+  between its left_duct and its right_duct.
+- A HorizontalDuct runs above a timeline: it is the top_duct of that timeline, and the
+  subtimeline_duct of the component above it. The root top duct is
+  ModelBlock.top_duct.
+
+A duct is a set of parallel lanes, and grows with the number of lanes. Each lane holds
+one or more conduit groups that don't overlap. The router (see conduit_router) tells
+each duct where the groups enter and leave it (Attachment), and from those the duct
+assigns the lanes (Duct.assign_lanes). How the ducts connect to each other is in
+conduit_duct_grid.
+"""
+
 import itertools
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
@@ -18,7 +33,14 @@ Side = Literal["left", "right", "up", "down"]
 
 @dataclass(frozen=True)
 class Attachment:
-    """Point where a conduit group enters or leaves a duct."""
+    """Point where a conduit group enters or leaves a duct, seen from inside that duct.
+
+    Each Step of a route has two: its entry and its exit. They are at a port for the
+    first and last Step of the route, and at the junction with the next duct for the
+    Steps in between. The duct assigns lanes from the attachments of all groups that
+    pass through it. Attachments are created before the layout, so they only give an
+    order along the duct, not a coordinate.
+    """
 
     key: float
     """Position along the duct, only used to order attachments (not a coordinate): y
@@ -64,8 +86,12 @@ class Lane:
 
 
 class Duct(SvgBlock):
-    """Base class for ducts: a set of parallel lanes that conduit groups are assigned
-    to."""
+    """Base class for ducts: a set of parallel lanes, each holding one or more conduit
+    groups that don't overlap.
+
+    Its width (VerticalDuct) or height (HorizontalDuct) is the number of lanes times
+    settings.lane_margin (see size).
+    """
 
     horizontal: bool
     """Direction of the lanes."""
@@ -325,7 +351,9 @@ class Duct(SvgBlock):
 class VerticalDuct(Duct):
     """Duct between two components of a timeline, with vertical lanes.
 
-    Its x and y are in the frame of its timeline.
+    A timeline with N components has N + 1 of these (TimelineBlock.vertical_ducts):
+    each component sits between its left_duct and its right_duct. Its x and y are in
+    the frame of its timeline.
     """
 
     horizontal = False
@@ -346,9 +374,10 @@ class VerticalDuct(Duct):
 class HorizontalDuct(Duct):
     """Duct above a timeline, with horizontal lanes.
 
-    The subtimelines of one component share a single HorizontalDuct: its x and y are
-    in the frame of the timeline of that component. The HorizontalDuct of the root
-    timeline is in the frame of the model.
+    It is the top_duct of the timeline below it, and the subtimeline_duct of the
+    component above it: the subtimelines of one component share a single
+    HorizontalDuct. Its x and y are in the frame of the timeline of that component.
+    The root top duct (ModelBlock.top_duct) is in the frame of the model.
     """
 
     horizontal = True

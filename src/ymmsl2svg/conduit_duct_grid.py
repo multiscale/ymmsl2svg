@@ -1,9 +1,14 @@
 """The grid of ducts that conduits are routed over (see conduit_ducts).
 
-The ducts form a graph: a vertical duct connects to the top duct of its timeline, and
-to the subtimeline ducts of its neighbouring components; a horizontal duct connects to
-the vertical ducts below it, and to the vertical ducts at its ends. The graph only
-depends on the layout of the timelines, not on the conduits.
+DuctGrid connects the ducts into a graph, based on the layout of the timelines only
+(not on the conduits):
+
+- Each vertical duct connects at its top to the top duct of its timeline.
+- Each subtimeline duct connects at its two ends to the left_duct and right_duct of
+  its component.
+
+It also gives the nesting depth and the left-to-right order of each duct, which the
+router uses for the attachment keys and the order of assigning lanes.
 """
 
 import itertools

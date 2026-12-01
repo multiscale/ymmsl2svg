@@ -1,14 +1,26 @@
-"""Routing of conduits over the grid of ducts (see conduit_duct_grid).
+"""Routing of conduits through the ducts (see conduit_ducts).
 
-Routing happens in three steps:
+ConduitRouter does steps 1-5, ModelBlock does step 6, and the routes are drawn in
+step 7:
 
-1. Path: for each conduit, find the sequence of ducts in the grid with the fewest
-   bends from its sending to its receiving port (_find_path).
-2. Lanes: each duct assigns a lane to each conduit group passing through it (see
-   Duct.assign_lanes).
-3. Drawing: a conduit goes along its lane in each duct, so its path alternates between
-   the x of a vertical lane and the y of a horizontal lane, and only bends between two
-   ducts (ConduitRoute.to_svg).
+1. Grid: connect the ducts into a graph (DuctGrid, see conduit_duct_grid).
+2. Grouping: conduits with the same sender form one ConduitGroup, drawn as one
+   (branching) line, so it gets one lane per duct.
+3. Path: for each conduit, find the route over the grid with the fewest bends, from a
+   duct next to its sending port to a duct next to its receiving port (_ends,
+   _find_path). A subtimeline duct is only used by conduits to or from its component
+   or a component below it (_allowed). The result is a ConduitRoute: one Step per
+   duct, which records where the conduit enters and leaves that duct (Attachment).
+4. Lanes: once all paths are known, each duct uses the attachments of the groups
+   passing through it to give each group a lane, with as few crossings as possible
+   (Duct.assign_lanes). The deepest ducts go first. In the root top duct, the model
+   ports go first.
+5. Port alignment: O_I and S ports move above the lane their conduit drops into
+   (_align_ports).
+6. Layout (ModelBlock.calc_layout): ducts get their size from their number of lanes,
+   and the components are placed around them.
+7. Drawing: each route alternates between the x of a vertical lane and the y of a
+   horizontal lane, and only bends between ducts (ConduitRoute.to_svg).
 """
 
 import heapq
@@ -33,8 +45,12 @@ one timeline level apart (see _side_port_ends)."""
 
 
 class ConduitGroup:
-    """Conduits with the same sender (a multicast in yMMSL), drawn as one line that
-    branches."""
+    """Conduits with the same sender: usually one conduit, or several for a multicast
+    in yMMSL.
+
+    A group is drawn as one (branching) line, so it gets one lane in each duct it goes
+    through. Routes refer to their group, the group itself only knows its sender.
+    """
 
     def __init__(self, sender: Reference) -> None:
         self.sender = sender
@@ -43,7 +59,11 @@ class ConduitGroup:
 
 @dataclass
 class Step:
-    """Part of a route that goes through one duct."""
+    """Part of a route that goes through one duct: where it enters and leaves it.
+
+    The entry of the first Step and the exit of the last Step are at the ports, the
+    others are at the junctions between ducts.
+    """
 
     duct: Duct
     entry: Attachment
@@ -54,7 +74,7 @@ class Step:
 
 @dataclass
 class ConduitRoute:
-    """Route of a single conduit over the grid."""
+    """Route of a single conduit over the grid: one Step per duct it goes through."""
 
     conduit: Conduit
     group: ConduitGroup
@@ -98,7 +118,8 @@ class ConduitRoute:
 
 
 class ConduitRouter:
-    """Routes all conduits of a model over the grid of ducts."""
+    """Routes all conduits of a model over the grid of ducts (steps 1-5 in the module
+    docs)."""
 
     def __init__(self, model_block: "ModelBlock") -> None:
         self.model_block = model_block
