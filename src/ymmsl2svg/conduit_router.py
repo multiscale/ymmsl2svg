@@ -370,6 +370,8 @@ class LaneAssigner:
         """Groups whose lane is fixed, see assign."""
         self._spans: dict[ConduitGroup, tuple[float, float]] = {}
         """Cache for _span."""
+        self._pair_crossings: dict[tuple[ConduitGroup, ConduitGroup], int] = {}
+        """Crossings per pair of groups, see _calc_pair_crossings."""
 
     def assign(self) -> None:
         """Assign a lane to each group, using as few lanes and crossings as possible.
@@ -395,6 +397,7 @@ class LaneAssigner:
                 pinned_lanes.append([])
             pinned_lanes[index].append(group)
         pinned_groups = {group for lane in pinned_lanes for group in lane}
+        self._pair_crossings = self._calc_pair_crossings(list(self.duct.attachments))
 
         others = sorted(set(self.duct.attachments) - pinned_groups, key=self._span)
         lanes = [[group] for group in self._order(others)]
@@ -434,38 +437,63 @@ class LaneAssigner:
 
         The groups of a lane move into the first lane (from the start) that they don't
         overlap with, if that doesn't add crossings or move groups away from their
-        preferred lane. The first `fixed` lanes stay where they are.
+        preferred lane (see _merge_delta). The first `fixed` lanes stay where they are.
         """
-
-        def cost(lanes: list[list[ConduitGroup]]) -> tuple[int, int]:
-            misaligned = sum(
-                abs(i - self._preferred[group])
-                for i, lane in enumerate(lanes)
-                for group in lane
-                if group in self._preferred
-            )
-            return self._total_crossings(lanes), misaligned
-
         merged = True
         while merged:
             merged = False
-            current = cost(lanes)
             for j in range(fixed, len(lanes)):
                 for i in range(len(lanes)):
                     if i == j or self._overlap(lanes[i], lanes[j]):
                         continue
-                    candidate = [
-                        lane + lanes[j] if k == i else lane
-                        for k, lane in enumerate(lanes)
-                        if k != j
-                    ]
-                    if cost(candidate) <= current:
-                        lanes = candidate
+                    if self._merge_delta(lanes, i, j) <= (0, 0):
+                        lanes = [
+                            lane + lanes[j] if k == i else lane
+                            for k, lane in enumerate(lanes)
+                            if k != j
+                        ]
                         merged = True
                         break
                 if merged:
                     break
         return lanes
+
+    def _merge_delta(
+        self, lanes: list[list[ConduitGroup]], i: int, j: int
+    ) -> tuple[int, int]:
+        """Change in (crossings, misaligned) when the groups of lane j move into lane i.
+
+        The total number of crossings is the sum of _pair_crossings over all pairs of
+        groups in different lanes, so only the pairs with a moved group change: those
+        with a group in lane i end up in the same lane (no crossings any more), and
+        those with a group in a lane between i and j swap order. The misalignment only
+        changes for the moved groups, and for the groups in the lanes after j, which
+        move up by one.
+        """
+        pairs = self._pair_crossings
+        crossings = 0
+        for b in lanes[j]:
+            for a in lanes[i]:
+                crossings -= pairs[a, b] if i < j else pairs[b, a]
+            for k in range(min(i, j) + 1, max(i, j)):
+                for a in lanes[k]:
+                    if i < j:
+                        crossings += pairs[b, a] - pairs[a, b]
+                    else:
+                        crossings += pairs[a, b] - pairs[b, a]
+
+        def shift(group: ConduitGroup, old: int, new: int) -> int:
+            p = self._preferred.get(group)
+            return 0 if p is None else abs(new - p) - abs(old - p)
+
+        new_index = i if i < j else i - 1
+        misaligned = sum(shift(group, j, new_index) for group in lanes[j])
+        misaligned += sum(
+            shift(group, k, k - 1)
+            for k in range(j + 1, len(lanes))
+            for group in lanes[k]
+        )
+        return crossings, misaligned
 
     def _overlap(self, first: list[ConduitGroup], second: list[ConduitGroup]) -> bool:
         """Whether any group of `first` overlaps with any group of `second`."""
@@ -476,33 +504,30 @@ class LaneAssigner:
                 return True
         return False
 
-    def _crossings(self, first: list[ConduitGroup], second: list[ConduitGroup]) -> int:
-        """Number of crossings between two lanes, when `first` is before `second`.
+    def _calc_pair_crossings(
+        self, groups: list[ConduitGroup]
+    ) -> dict[tuple[ConduitGroup, ConduitGroup], int]:
+        """Number of crossings between each pair of groups (a, b), when the lane of a is
+        before the lane of b.
 
-        A conduit leaving `second` to the `before` side crosses `first`, if `first` is
-        occupied at that point (and vice versa). Conduits that touch count as crossing.
+        A conduit leaving b to the `before` side crosses a, if a is occupied at that
+        point (and vice versa). Conduits that touch count as crossing. The crossings
+        between two lanes are the sum over the pairs of their groups, which is what
+        _merge_delta relies on.
         """
-        crossings = 0
-        for a, b in itertools.product(first, second):
+        before, after = self.duct.before, self.duct.after
+        keys = {
+            group: [(self._key(group, a), a.side) for a in self.duct.attachments[group]]
+            for group in groups
+        }
+        pairs = {}
+        for a, b in itertools.permutations(groups, 2):
             lo_a, hi_a = self._span(a)
             lo_b, hi_b = self._span(b)
-            for attachment in self.duct.attachments[b]:
-                key = self._key(b, attachment)
-                if attachment.side == self.duct.before and lo_a <= key <= hi_a:
-                    crossings += 1
-            for attachment in self.duct.attachments[a]:
-                key = self._key(a, attachment)
-                if attachment.side == self.duct.after and lo_b <= key <= hi_b:
-                    crossings += 1
-        return crossings
-
-    def _total_crossings(self, lanes: list[list[ConduitGroup]]) -> int:
-        """Number of crossings with the groups in `lanes` on consecutive lanes."""
-        return sum(
-            self._crossings(lanes[i], lanes[j])
-            for i in range(len(lanes))
-            for j in range(i + 1, len(lanes))
-        )
+            pairs[a, b] = sum(
+                1 for key, side in keys[b] if side == before and lo_a <= key <= hi_a
+            ) + sum(1 for key, side in keys[a] if side == after and lo_b <= key <= hi_b)
+        return pairs
 
     def _stub_balance(self, group: ConduitGroup) -> int:
         """How much a group wants to be at the end rather than at the start: the number
@@ -514,11 +539,8 @@ class LaneAssigner:
         """Order of groups (each on its own lane) with the lowest cost, see assign."""
         n = len(groups)
         crossings = [
-            [
-                self._crossings([groups[i]], [groups[j]]) if i != j else 0
-                for j in range(n)
-            ]
-            for i in range(n)
+            [self._pair_crossings[a, b] if a is not b else 0 for b in groups]
+            for a in groups
         ]
         balance = [self._stub_balance(group) for group in groups]
 
