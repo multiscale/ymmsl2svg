@@ -23,10 +23,10 @@ from ymmsl.v0_2 import Conduit, Operator, Reference
 
 from ymmsl2svg.conduit_ducts import (
     Attachment,
-    ConduitDuct,
     Duct,
+    HorizontalDuct,
     Side,
-    TopConduitDuct,
+    VerticalDuct,
 )
 from ymmsl2svg.port_groups import HorizontalPortGroup, PortBlock
 from ymmsl2svg.settings import settings
@@ -115,9 +115,9 @@ class ConduitRouter:
         self.model_block = model_block
         root = model_block.timeline_block
 
-        self._order: dict[ConduitDuct, int] = {}
+        self._order: dict[VerticalDuct, int] = {}
         """Order of all columns from left to right, used as attachment key in rows."""
-        self._depth: dict[Duct, int] = {model_block.top_conduit_duct: 0}
+        self._depth: dict[Duct, int] = {model_block.top_duct: 0}
         """Nesting depth of the timeline of each column, or below each row."""
         self._number_columns(root, itertools.count(), 0)
         self._root_ends = (-1, len(self._order))
@@ -125,9 +125,9 @@ class ConduitRouter:
 
         self._links: dict[Duct, list[tuple[Attachment, Duct, Attachment]]] = {}
         """Per duct: (exit, neighbouring duct, entry into the neighbour)."""
-        self._components_below: dict[TopConduitDuct, set[Reference]] = {}
+        self._components_below: dict[HorizontalDuct, set[Reference]] = {}
         """Per row below a component: that component and all components below it."""
-        self._left_column_order: dict[TopConduitDuct, int] = {}
+        self._left_column_order: dict[HorizontalDuct, int] = {}
         """Per row below a component: order of the column left of that component."""
         self._add_links(root)
 
@@ -174,8 +174,8 @@ class ConduitRouter:
         self._align_ports()
 
     @property
-    def _root_row(self) -> TopConduitDuct:
-        return self.model_block.top_conduit_duct
+    def _root_row(self) -> HorizontalDuct:
+        return self.model_block.top_duct
 
     def _model_port_lanes(self) -> list[tuple[ConduitNet, int]]:
         """Lanes of the root row to pin the nets of the model ports to: the k-th
@@ -192,7 +192,7 @@ class ConduitRouter:
     def _assignment_order(self, duct: Duct) -> tuple[int, bool, int]:
         """Sort key for the order of assigning lanes (see __init__): deepest first,
         columns before rows, then from left to right."""
-        if isinstance(duct, ConduitDuct):
+        if isinstance(duct, VerticalDuct):
             x = self._order[duct]
         else:
             x = self._left_column_order.get(duct, -1)  # type: ignore[arg-type]
@@ -216,7 +216,7 @@ class ConduitRouter:
     def _number_columns(self, timeline: "TimelineBlock", counter, depth: int) -> None:
         """Number the columns of a timeline and its subtimelines from left to right,
         and register the depth of all ducts."""
-        for i, column in enumerate(timeline.conduit_ducts):
+        for i, column in enumerate(timeline.vertical_ducts):
             self._order[column] = next(counter)
             self._depth[column] = depth
             if i < len(timeline.components):
@@ -232,8 +232,8 @@ class ConduitRouter:
 
     def _add_links(self, timeline: "TimelineBlock") -> None:
         """Connect the ducts of a timeline and its subtimelines."""
-        row = timeline.top_conduit_duct
-        for column in timeline.conduit_ducts:
+        row = timeline.top_duct
+        for column in timeline.vertical_ducts:
             self._link(
                 column,
                 Attachment(COLUMN_TOP, None),
@@ -244,7 +244,7 @@ class ConduitRouter:
             if not component.subtimelines:
                 continue
             row_below = component.subtimeline_duct
-            left, right = timeline.conduit_ducts[i], timeline.conduit_ducts[i + 1]
+            left, right = timeline.vertical_ducts[i], timeline.vertical_ducts[i + 1]
             self._link(
                 row_below,
                 Attachment(self._order[left], None),
@@ -289,10 +289,10 @@ class ConduitRouter:
         assert isinstance(port.group, HorizontalPortGroup)
         subtimeline = port.group.subtimeline
         if port.operator is Operator.O_I:
-            column = subtimeline.conduit_ducts[0]
+            column = subtimeline.vertical_ducts[0]
             key = self._order[column] + 0.5
         else:
-            column = subtimeline.conduit_ducts[-1]
+            column = subtimeline.vertical_ducts[-1]
             key = self._order[column] - 0.5
         return [
             (column, Attachment(COLUMN_TOP, None)),
@@ -315,9 +315,7 @@ class ConduitRouter:
         component = port.component
         ends: list[tuple[Duct, Attachment]] = []
         while True:
-            column = (
-                component.left_conduit_duct if f_init else component.right_conduit_duct
-            )
+            column = component.left_duct if f_init else component.right_duct
             ends.append((column, Attachment(key, side)))
             timeline, parent = component.timeline, component.timeline.parent
             if parent is None:

@@ -13,7 +13,7 @@ class TimelineLayer:
         self._next_layer: TimelineLayer | None = None
         self.timeline_blocks: list[TimelineBlock] = []
 
-        self.conduitduct_height: float = 0
+        self.top_duct_height: float = 0
         """Height of the tallest top conduit duct in this layer."""
         self.component_height: float = 0
         """Height of the tallest component rectangle in this layer."""
@@ -26,7 +26,7 @@ class TimelineLayer:
 
         The timelines in the next layer are placed directly below this height.
         """
-        return self.conduitduct_height + self.component_height + self.port_group_height
+        return self.top_duct_height + self.component_height + self.port_group_height
 
     def next_layer(self) -> "TimelineLayer":
         """Get (and create as needed) the TimelineLayer below this one."""
@@ -43,8 +43,8 @@ class TimelineLayer:
         if self._next_layer is not None:
             self._next_layer.calc_layout()
 
-        self.conduitduct_height = max(
-            (tlb.top_conduit_duct.minimum_height for tlb in self.timeline_blocks),
+        self.top_duct_height = max(
+            (tlb.top_duct.minimum_height for tlb in self.timeline_blocks),
             default=0,
         )
         components = [c for tlb in self.timeline_blocks for c in tlb.components]

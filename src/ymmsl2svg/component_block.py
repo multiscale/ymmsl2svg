@@ -5,7 +5,7 @@ import svg
 from ymmsl.v0_2 import Component, Conduit, Identifier, Operator, Port
 
 from ymmsl2svg.base import SvgBlock
-from ymmsl2svg.conduit_ducts import TopConduitDuct
+from ymmsl2svg.conduit_ducts import HorizontalDuct
 from ymmsl2svg.port_groups import (
     HorizontalPortGroup,
     PortBlock,
@@ -15,7 +15,7 @@ from ymmsl2svg.port_groups import (
 from ymmsl2svg.settings import settings
 
 if TYPE_CHECKING:
-    from ymmsl2svg.conduit_ducts import ConduitDuct
+    from ymmsl2svg.conduit_ducts import VerticalDuct
     from ymmsl2svg.timeline_block import TimelineBlock
     from ymmsl2svg.timeline_layer import TimelineLayer
 
@@ -27,8 +27,8 @@ class ComponentBlock(SvgBlock):
         self,
         component: Component,
         timeline: "TimelineBlock",
-        left_conduit_duct: "ConduitDuct",
-        right_conduit_duct: "ConduitDuct",
+        left_duct: "VerticalDuct",
+        right_duct: "VerticalDuct",
     ) -> None:
         super().__init__()
         # Geometry
@@ -45,9 +45,9 @@ class ComponentBlock(SvgBlock):
         """Timeline that this component is in."""
 
         # Columns for conduits to the left/right of this component
-        self.left_conduit_duct = left_conduit_duct
-        self.right_conduit_duct = right_conduit_duct
-        self.subtimeline_duct = TopConduitDuct(timeline)
+        self.left_duct = left_duct
+        self.right_duct = right_duct
+        self.subtimeline_duct = HorizontalDuct(timeline)
         """Row for conduits below this component, above its subtimelines."""
 
         # Ports
@@ -163,7 +163,7 @@ class ComponentBlock(SvgBlock):
             duct = self.subtimeline_duct
             duct.x, duct.width = self.component_x, self.component_width
             duct.y = self.layer.height
-            duct.height = self.subtimelines[0].layer.conduitduct_height
+            duct.height = self.subtimelines[0].layer.top_duct_height
         subtimelines_width = sum(subtl.width for subtl in self.subtimelines)
         x = self.component_x + (self.component_width - subtimelines_width) / 2
         top = self.y + self.component_height

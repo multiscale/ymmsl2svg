@@ -234,8 +234,8 @@ class HorizontalPortGroup(SvgBlock):
         # A port whose conduits go straight down (O_I) or up (S) to a column of the
         # subtimeline is placed above its lane in that column. The other O_I ports go
         # to the right of the first column, the other S ports to the left of the last.
-        first = self.subtimeline.conduit_ducts[0]
-        last = self.subtimeline.conduit_ducts[-1]
+        first = self.subtimeline.vertical_ducts[0]
+        last = self.subtimeline.vertical_ducts[-1]
         o_i_x = first.x + first.width + settings.lane_margin / 2
         s_x = last.x - settings.lane_margin / 2
         for port in self.o_i_ports:

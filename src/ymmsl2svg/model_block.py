@@ -6,7 +6,7 @@ import svg
 from ymmsl.v0_2 import Conduit, Identifier, Model, Operator
 
 from ymmsl2svg.base import SvgBlock
-from ymmsl2svg.conduit_ducts import TopConduitDuct
+from ymmsl2svg.conduit_ducts import HorizontalDuct
 from ymmsl2svg.conduit_router import ConduitRouter
 from ymmsl2svg.settings import settings
 from ymmsl2svg.timeline_block import TimelineBlock
@@ -41,9 +41,9 @@ class ModelBlock(SvgBlock):
 
         # Create graph components
         self.timeline_layer = TimelineLayer()
-        self.top_conduit_duct = TopConduitDuct(None)
+        self.top_duct = HorizontalDuct(None)
         self.timeline_block = TimelineBlock(
-            self.timeline_tree, self.timeline_layer, self.top_conduit_duct
+            self.timeline_tree, self.timeline_layer, self.top_duct
         )
 
         # Route conduits
@@ -183,10 +183,10 @@ class ModelBlock(SvgBlock):
         self.width = self.timeline_block.width + 4 * pm
         self.height = self.timeline_block.height + 4 * pm
         self.timeline_block.x = self.timeline_block.y = 2 * pm
-        duct = self.top_conduit_duct
+        duct = self.top_duct
         duct.x, duct.y = 2 * pm, 2 * pm
         duct.width = self.timeline_block.width
-        duct.height = self.timeline_layer.conduitduct_height
+        duct.height = self.timeline_layer.top_duct_height
 
     def to_svg(self) -> svg.G:
         pm = settings.port_margin

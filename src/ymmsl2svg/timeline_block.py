@@ -5,7 +5,7 @@ from ymmsl.v0_2 import Reference
 
 from ymmsl2svg.base import SvgBlock
 from ymmsl2svg.component_block import ComponentBlock
-from ymmsl2svg.conduit_ducts import ConduitDuct, TopConduitDuct
+from ymmsl2svg.conduit_ducts import HorizontalDuct, VerticalDuct
 from ymmsl2svg.port_groups import HorizontalPortGroup
 from ymmsl2svg.timeline_layer import TimelineLayer
 from ymmsl2svg.timeline_tree import TimelineTree
@@ -19,7 +19,7 @@ class TimelineBlock(SvgBlock):
     """
 
     def __init__(
-        self, tree: TimelineTree, layer: TimelineLayer, top_conduit_duct: TopConduitDuct
+        self, tree: TimelineTree, layer: TimelineLayer, top_duct: HorizontalDuct
     ) -> None:
         super().__init__()
 
@@ -35,11 +35,11 @@ class TimelineBlock(SvgBlock):
         """Parent component of this timeline (set by ComponentBlock.add_subtimeline),
         None for the root timeline."""
 
-        self.top_conduit_duct = top_conduit_duct
+        self.top_duct = top_duct
         """Row for conduits above this timeline, shared with its sibling subtimelines
         (owned by the parent component, or the model for the root timeline)."""
-        self.conduit_ducts: list[ConduitDuct] = [
-            ConduitDuct(self) for _ in range(len(tree.components) + 1)
+        self.vertical_ducts: list[VerticalDuct] = [
+            VerticalDuct(self) for _ in range(len(tree.components) + 1)
         ]
         """Columns for conduits left and right of each component."""
 
@@ -54,7 +54,7 @@ class TimelineBlock(SvgBlock):
         self.subtimelines: list[TimelineBlock] = []
         for i, component in enumerate(tree.components):
             cblock = ComponentBlock(
-                component, self, self.conduit_ducts[i], self.conduit_ducts[i + 1]
+                component, self, self.vertical_ducts[i], self.vertical_ducts[i + 1]
             )
             for subtree in tree.children.values():
                 ports = subtree.parent_ports.get(component)
@@ -67,12 +67,12 @@ class TimelineBlock(SvgBlock):
             assert len(cblock.ports) == len(component.ports)
             self.components.append(cblock)
 
-    def _iter_cd_and_components(self) -> Iterator[ConduitDuct | ComponentBlock]:
-        """Iterate over all ConduitDucts and ComponentBlocks (left to right)."""
+    def _iter_cd_and_components(self) -> Iterator[VerticalDuct | ComponentBlock]:
+        """Iterate over all VerticalDucts and ComponentBlocks (left to right)."""
         for i, component in enumerate(self.components):
-            yield self.conduit_ducts[i]
+            yield self.vertical_ducts[i]
             yield component
-        yield self.conduit_ducts[-1]
+        yield self.vertical_ducts[-1]
 
     def map_components(self) -> dict[Reference, ComponentBlock]:
         """Recursively map all ComponentBlocks by their component name"""
@@ -110,7 +110,7 @@ class TimelineBlock(SvgBlock):
         width = 0
         for item in self._iter_cd_and_components():
             item.x = width
-            item.y = self.layer.conduitduct_height
+            item.y = self.layer.top_duct_height
             if isinstance(item, ComponentBlock):
                 # Center the component rectangles in the timeline layer
                 item.y += (
@@ -124,7 +124,7 @@ class TimelineBlock(SvgBlock):
             (tl.height for tl in self.subtimelines), default=0
         )
         # The columns run from the row above this timeline down to its bottom
-        for duct in self.conduit_ducts:
+        for duct in self.vertical_ducts:
             duct.height = self.height - duct.y
 
     @property

@@ -22,7 +22,7 @@ class Attachment:
 
     key: float
     """Position along the duct, only used to order attachments (not a coordinate): y
-    order for a ConduitDuct, x order for a TopConduitDuct (see ConduitRouter)."""
+    order for a VerticalDuct, x order for a HorizontalDuct (see ConduitRouter)."""
     side: Side | None
     """Side the net leaves its lane to, None if it continues along the lane out of the
     end of the duct."""
@@ -39,8 +39,8 @@ class Lane:
     duct: "Duct"
     """Duct this lane is in."""
     index: int
-    """Index in the duct: 0 is the left-most (ConduitDuct) or top-most
-    (TopConduitDuct) lane."""
+    """Index in the duct: 0 is the left-most (VerticalDuct) or top-most
+    (HorizontalDuct) lane."""
     nets: list["ConduitNet"] = field(default_factory=list)
     """Nets using this lane."""
 
@@ -51,13 +51,13 @@ class Lane:
 
     @property
     def local_pos(self) -> float:
-        """x (ConduitDuct) or y (TopConduitDuct) coordinate in the frame of the duct."""
+        """x (VerticalDuct) or y (HorizontalDuct) coordinate in the duct's frame."""
         start = self.duct.y if self.duct.horizontal else self.duct.x
         return start + self.offset
 
     @property
     def pos(self) -> float:
-        """x (ConduitDuct) or y (TopConduitDuct) coordinate in the model's frame."""
+        """x (VerticalDuct) or y (HorizontalDuct) coordinate in the model's frame."""
         x, y = self.duct.frame_origin
         return self.local_pos + (y if self.duct.horizontal else x)
 
@@ -94,7 +94,7 @@ class Duct(SvgBlock):
 
     @property
     def size(self) -> float:
-        """Width (ConduitDuct) or height (TopConduitDuct) needed for all lanes."""
+        """Width (VerticalDuct) or height (HorizontalDuct) needed for all lanes."""
         return len(self.lanes) * settings.lane_margin
 
     def attach(self, net: "ConduitNet", attachment: Attachment) -> None:
@@ -312,7 +312,7 @@ class Duct(SvgBlock):
         return [nets[k] for k in order]
 
 
-class ConduitDuct(Duct):
+class VerticalDuct(Duct):
     """Column between two components of a timeline, with vertical lanes.
 
     Its x and y are in the frame of its timeline.
@@ -333,11 +333,11 @@ class ConduitDuct(Duct):
         self.width = self.size
 
 
-class TopConduitDuct(Duct):
+class HorizontalDuct(Duct):
     """Row above a timeline, with horizontal lanes.
 
-    The subtimelines of one component share a single TopConduitDuct: its x and y are
-    in the frame of the timeline of that component. The TopConduitDuct of the root
+    The subtimelines of one component share a single HorizontalDuct: its x and y are
+    in the frame of the timeline of that component. The HorizontalDuct of the root
     timeline is in the frame of the model.
     """
 
