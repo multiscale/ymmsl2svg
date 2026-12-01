@@ -28,8 +28,9 @@ class Attachment:
     end of the duct."""
     via: "Duct | None" = None
     """Duct that the group goes into here, if the order of its lanes refines the order
-    of the attachments: the lanes of a column below a row, or of a row below a
-    component next to a column. Lanes must be assigned in that duct first."""
+    of the attachments: the lanes of a vertical duct below a horizontal duct, or of a
+    subtimeline duct next to a vertical duct. Lanes must be assigned in that duct
+    first."""
 
 
 @dataclass(eq=False)
@@ -322,7 +323,7 @@ class Duct(SvgBlock):
 
 
 class VerticalDuct(Duct):
-    """Column between two components of a timeline, with vertical lanes.
+    """Duct between two components of a timeline, with vertical lanes.
 
     Its x and y are in the frame of its timeline.
     """
@@ -335,7 +336,7 @@ class VerticalDuct(Duct):
         super().__init__(timeline)
 
     def calc_layout(self) -> None:
-        """Set the width of this column, self.x must be set by the TimelineBlock.
+        """Set the width of this duct, self.x must be set by the TimelineBlock.
 
         The height is set by the TimelineBlock, once its height is known.
         """
@@ -343,7 +344,7 @@ class VerticalDuct(Duct):
 
 
 class HorizontalDuct(Duct):
-    """Row above a timeline, with horizontal lanes.
+    """Duct above a timeline, with horizontal lanes.
 
     The subtimelines of one component share a single HorizontalDuct: its x and y are
     in the frame of the timeline of that component. The HorizontalDuct of the root

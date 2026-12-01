@@ -36,20 +36,20 @@ class TimelineBlock(SvgBlock):
         None for the root timeline."""
 
         self.top_duct = top_duct
-        """Row for conduits above this timeline, shared with its sibling subtimelines
+        """Horizontal duct above this timeline, shared with its sibling subtimelines
         (owned by the parent component, or the model for the root timeline)."""
         self.vertical_ducts: list[VerticalDuct] = [
             VerticalDuct(self) for _ in range(len(tree.components) + 1)
         ]
-        """Columns for conduits left and right of each component."""
+        """Vertical ducts left and right of each component."""
 
         self.port_group: HorizontalPortGroup | None = None
         """O_I and S ports of the parent component in this timeline (set by
         ComponentBlock.add_subtimeline), None for the root timeline."""
 
         # Order of components is determined by TimelineTree. Each component gets the
-        # subtimelines that its O_I and S ports send/receive in. These share the row
-        # below the component, so they are created with the component.
+        # subtimelines that its O_I and S ports send/receive in. These share the
+        # subtimeline duct below the component, so they are created with the component.
         self.components: list[ComponentBlock] = []
         self.subtimelines: list[TimelineBlock] = []
         for i, component in enumerate(tree.components):
@@ -123,7 +123,7 @@ class TimelineBlock(SvgBlock):
         self.height = self.layer.height + max(
             (tl.height for tl in self.subtimelines), default=0
         )
-        # The columns run from the row above this timeline down to its bottom
+        # The vertical ducts run from the top duct of this timeline down to its bottom
         for duct in self.vertical_ducts:
             duct.height = self.height - duct.y
 

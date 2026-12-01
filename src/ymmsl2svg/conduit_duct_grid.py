@@ -1,9 +1,9 @@
 """The grid of ducts that conduits are routed over (see conduit_ducts).
 
-The ducts form a graph: a column connects to the row above its timeline, and to the
-rows below its neighbouring components; a row connects to the columns below it, and to
-the columns at its ends. The graph only depends on the layout of the timelines, not on
-the conduits.
+The ducts form a graph: a vertical duct connects to the top duct of its timeline, and
+to the subtimeline ducts of its neighbouring components; a horizontal duct connects to
+the vertical ducts below it, and to the vertical ducts at its ends. The graph only
+depends on the layout of the timelines, not on the conduits.
 """
 
 import itertools
@@ -16,32 +16,35 @@ from ymmsl2svg.conduit_ducts import Attachment, Duct, HorizontalDuct, VerticalDu
 if TYPE_CHECKING:
     from ymmsl2svg.timeline_block import TimelineBlock
 
-COLUMN_TOP = -1e6
-"""Attachment key of the top end of a column (where it meets the row above)."""
-COLUMN_ROW_BELOW = 1e6
-"""Attachment key in a column of the row below a neighbouring component."""
+VERTICAL_DUCT_TOP = -1e6
+"""Attachment key of the top end of a vertical duct (where it meets the top duct of its
+timeline)."""
+SUBTIMELINE_DUCT_END = 1e6
+"""Attachment key in a vertical duct where the subtimeline duct of a neighbouring
+component ends."""
 
 
 class DuctGrid:
     """The ducts of a model and how they connect, independent of any conduit."""
 
     def __init__(self, top_duct: HorizontalDuct, root: "TimelineBlock") -> None:
-        """Create the grid of the root timeline `root`, below the root row
-        `top_duct`."""
+        """Create the grid of the root timeline `root`, with `top_duct` above it."""
         self._order: dict[VerticalDuct, int] = {}
-        """Order of all columns from left to right, used as attachment key in rows."""
+        """Order of all vertical ducts from left to right, used as attachment key in
+        horizontal ducts."""
         self._depth: dict[Duct, int] = {top_duct: 0}
-        """Nesting depth of the timeline of each column, or below each row."""
-        self._number_columns(root, itertools.count(), 0)
+        """Nesting depth of the timeline of each vertical duct, or below each horizontal
+        duct."""
+        self._number_vertical_ducts(root, itertools.count(), 0)
         self.root_ends = (-1, len(self._order))
-        """Attachment keys of the left and right end of the root row."""
+        """Attachment keys of the left and right end of the root top duct."""
 
         self._links: dict[Duct, list[tuple[Attachment, Duct, Attachment]]] = {}
         """Per duct: (exit, neighbouring duct, entry into the neighbour)."""
         self._components_below: dict[Duct, set[Reference]] = {}
-        """Per row below a component: that component and all components below it."""
-        self._left_column_order: dict[Duct, int] = {}
-        """Per row below a component: order of the column left of that component."""
+        """Per subtimeline duct: its component and all components below it."""
+        self._left_duct_order: dict[Duct, int] = {}
+        """Per subtimeline duct: order of the left duct of its component."""
         self._add_links(root)
 
     def links(self, duct: Duct) -> list[tuple[Attachment, Duct, Attachment]]:
@@ -50,33 +53,36 @@ class DuctGrid:
         return self._links.get(duct, [])
 
     def depth(self, duct: Duct) -> int:
-        """Nesting depth of the timeline of a column, or below a row (0 for the root
-        timeline and its row)."""
+        """Nesting depth of the timeline of a vertical duct, or below a horizontal duct
+        (0 for the root timeline and its top duct)."""
         return self._depth[duct]
 
     def order(self, duct: Duct) -> int:
-        """Position of a duct from left to right: the order of a column, or of the
-        column left of the component above a row (-1 for the root row)."""
+        """Position of a duct from left to right: the order of a vertical duct, or of
+        the left duct of the component above a subtimeline duct (-1 for the root top
+        duct)."""
         if isinstance(duct, VerticalDuct):
             return self._order[duct]
-        return self._left_column_order.get(duct, -1)
+        return self._left_duct_order.get(duct, -1)
 
     def components_below(self, duct: Duct) -> set[Reference] | None:
-        """For a row below a component: that component and all components below it,
-        None for other ducts."""
+        """For a subtimeline duct: its component and all components below it, None for
+        other ducts."""
         return self._components_below.get(duct)
 
-    def _number_columns(self, timeline: "TimelineBlock", counter, depth: int) -> None:
-        """Number the columns of a timeline and its subtimelines from left to right,
-        and register the depth of all ducts."""
-        for i, column in enumerate(timeline.vertical_ducts):
-            self._order[column] = next(counter)
-            self._depth[column] = depth
+    def _number_vertical_ducts(
+        self, timeline: "TimelineBlock", counter, depth: int
+    ) -> None:
+        """Number the vertical ducts of a timeline and its subtimelines from left to
+        right, and register the depth of all ducts."""
+        for i, vertical_duct in enumerate(timeline.vertical_ducts):
+            self._order[vertical_duct] = next(counter)
+            self._depth[vertical_duct] = depth
             if i < len(timeline.components):
                 component = timeline.components[i]
                 self._depth[component.subtimeline_duct] = depth + 1
                 for subtimeline in component.subtimelines:
-                    self._number_columns(subtimeline, counter, depth + 1)
+                    self._number_vertical_ducts(subtimeline, counter, depth + 1)
 
     def _link(self, a: Duct, exit_a: Attachment, b: Duct, entry_b: Attachment) -> None:
         """Connect two ducts, in both directions."""
@@ -85,34 +91,34 @@ class DuctGrid:
 
     def _add_links(self, timeline: "TimelineBlock") -> None:
         """Connect the ducts of a timeline and its subtimelines."""
-        row = timeline.top_duct
-        for column in timeline.vertical_ducts:
+        top_duct = timeline.top_duct
+        for vertical_duct in timeline.vertical_ducts:
             self._link(
-                column,
-                Attachment(COLUMN_TOP, None),
-                row,
-                Attachment(self._order[column], "down", column),
+                vertical_duct,
+                Attachment(VERTICAL_DUCT_TOP, None),
+                top_duct,
+                Attachment(self._order[vertical_duct], "down", vertical_duct),
             )
         for i, component in enumerate(timeline.components):
             if not component.subtimelines:
                 continue
-            row_below = component.subtimeline_duct
+            subtimeline_duct = component.subtimeline_duct
             left, right = timeline.vertical_ducts[i], timeline.vertical_ducts[i + 1]
             self._link(
-                row_below,
+                subtimeline_duct,
                 Attachment(self._order[left], None),
                 left,
-                Attachment(COLUMN_ROW_BELOW, "right", row_below),
+                Attachment(SUBTIMELINE_DUCT_END, "right", subtimeline_duct),
             )
             self._link(
-                row_below,
+                subtimeline_duct,
                 Attachment(self._order[right], None),
                 right,
-                Attachment(COLUMN_ROW_BELOW, "left", row_below),
+                Attachment(SUBTIMELINE_DUCT_END, "left", subtimeline_duct),
             )
             below = {component.component.name}
             for subtimeline in component.subtimelines:
                 below.update(subtimeline.map_components())
                 self._add_links(subtimeline)
-            self._components_below[row_below] = below
-            self._left_column_order[row_below] = self._order[left]
+            self._components_below[subtimeline_duct] = below
+            self._left_duct_order[subtimeline_duct] = self._order[left]

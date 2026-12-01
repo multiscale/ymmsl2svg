@@ -44,11 +44,11 @@ class ComponentBlock(SvgBlock):
         self.timeline = timeline
         """Timeline that this component is in."""
 
-        # Columns for conduits to the left/right of this component
+        # Vertical ducts for conduits to the left/right of this component
         self.left_duct = left_duct
         self.right_duct = right_duct
         self.subtimeline_duct = HorizontalDuct(timeline)
-        """Row for conduits below this component, above its subtimelines."""
+        """Horizontal duct below this component, above its subtimelines."""
 
         # Ports
         self.f_init_group = VerticalPortGroup(self, Operator.F_INIT)
@@ -156,7 +156,7 @@ class ComponentBlock(SvgBlock):
         Each subtimeline gets a segment of the component's width, as wide as the
         subtimeline itself. The segments are centered below the component. The O_I and
         S ports for each subtimeline go right below the component, above its segment.
-        The row for conduits below this component spans the component's width, at the
+        The subtimeline duct below this component spans the component's width, at the
         top of the subtimelines.
         """
         if self.subtimelines:

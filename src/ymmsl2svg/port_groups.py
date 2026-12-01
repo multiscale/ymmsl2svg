@@ -35,7 +35,7 @@ class PortBlock:
         self.y: float = 0
         """y-position of the port, see class docs for the frame."""
         self.lane: Lane | None = None
-        """For an O_I or S port: lane of the column of the subtimeline that its
+        """For an O_I or S port: lane of the vertical duct of the subtimeline that its
         conduits go straight down/up to, if any (set by the ConduitRouter)."""
 
     @property
@@ -231,9 +231,10 @@ class HorizontalPortGroup(SvgBlock):
         # conduits extend up to the ports.
         port_y = self.y + self.height
         assert port_y <= 0
-        # A port whose conduits go straight down (O_I) or up (S) to a column of the
-        # subtimeline is placed above its lane in that column. The other O_I ports go
-        # to the right of the first column, the other S ports to the left of the last.
+        # A port whose conduits go straight down (O_I) or up (S) to a vertical duct of
+        # the subtimeline is placed above its lane in that duct. The other O_I ports go
+        # to the right of the first vertical duct, the other S ports to the left of the
+        # last.
         first = self.subtimeline.vertical_ducts[0]
         last = self.subtimeline.vertical_ducts[-1]
         o_i_x = first.x + first.width + settings.lane_margin / 2

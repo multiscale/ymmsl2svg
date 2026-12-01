@@ -7,8 +7,8 @@ Routing happens in three steps:
 2. Lanes: each duct assigns a lane to each conduit group passing through it (see
    Duct.assign_lanes).
 3. Drawing: a conduit goes along its lane in each duct, so its path alternates between
-   the x of a column lane and the y of a row lane, and only bends between two ducts
-   (ConduitRoute.to_svg).
+   the x of a vertical lane and the y of a horizontal lane, and only bends between two
+   ducts (ConduitRoute.to_svg).
 """
 
 import heapq
@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 import svg
 from ymmsl.v0_2 import Conduit, Operator, Reference
 
-from ymmsl2svg.conduit_duct_grid import COLUMN_TOP, DuctGrid
+from ymmsl2svg.conduit_duct_grid import VERTICAL_DUCT_TOP, DuctGrid
 from ymmsl2svg.conduit_ducts import Attachment, Duct, HorizontalDuct, Side
 from ymmsl2svg.port_groups import HorizontalPortGroup, PortBlock
 from ymmsl2svg.settings import settings
@@ -27,9 +27,9 @@ from ymmsl2svg.settings import settings
 if TYPE_CHECKING:
     from ymmsl2svg.model_block import ModelBlock
 
-COLUMN_LEVEL = 2e6
-"""Difference between the attachment keys in a column of the ports of components one
-timeline level apart (see _side_port_ends)."""
+VERTICAL_DUCT_LEVEL = 2e6
+"""Difference between the attachment keys in a vertical duct of the ports of components
+one timeline level apart (see _side_port_ends)."""
 
 
 class ConduitGroup:
@@ -127,32 +127,34 @@ class ConduitRouter:
                 step.duct.attach(group, step.exit)
             self.routes.append(ConduitRoute(conduit, group, steps))
 
-        # The order of the lanes in a row depends on the columns below it, and that of
-        # a column on the rows below its neighbouring components (see
-        # Attachment.via). So assign lanes from the deepest timelines up, and for
-        # each timeline first in its columns, then in the row above it.
-        # Rows at the same depth are assigned from left to right, so a group crossing a
-        # column from one row into the next can prefer the lane it has in the first.
+        # The order of the lanes in a horizontal duct depends on the vertical ducts
+        # below it, and that of a vertical duct on the subtimeline ducts of its
+        # neighbouring components (see Attachment.via). So assign lanes from the
+        # deepest timelines up, and for each timeline first in its vertical ducts,
+        # then in its top duct.
+        # Horizontal ducts at the same depth are assigned from left to right, so a
+        # group crossing a vertical duct from one horizontal duct into the next can
+        # prefer the lane it has in the first.
         ducts = {step.duct for route in self.routes for step in route.steps}
         self.ducts = sorted(ducts, key=self._assignment_order)
         """All ducts that conduits go through."""
-        neighbours = self._neighbouring_rows()
+        neighbours = self._neighbouring_horizontal_ducts()
         for duct in self.ducts:
             preferred = {
                 group: other.lane_of(group).index
                 for group, other in neighbours.get(duct, [])
                 if other.lanes
             }
-            pinned = self._model_port_lanes() if duct is self._root_row else []
+            pinned = self._model_port_lanes() if duct is self._root_top_duct else []
             duct.assign_lanes(preferred, pinned)
         self._align_ports()
 
     @property
-    def _root_row(self) -> HorizontalDuct:
+    def _root_top_duct(self) -> HorizontalDuct:
         return self.model_block.top_duct
 
     def _model_port_lanes(self) -> list[tuple[ConduitGroup, int]]:
-        """Lanes of the root row to pin the groups of the model ports to: the k-th
+        """Lanes of the root top duct to pin the groups of the model ports to: the k-th
         F_INIT and the k-th O_F port of the model prefer lane k (see
         _model_port_ends)."""
         pinned = []
@@ -165,12 +167,14 @@ class ConduitRouter:
 
     def _assignment_order(self, duct: Duct) -> tuple[int, bool, int]:
         """Sort key for the order of assigning lanes (see __init__): deepest first,
-        columns before rows, then from left to right."""
+        vertical ducts before horizontal ducts, then from left to right."""
         return -self.grid.depth(duct), duct.horizontal, self.grid.order(duct)
 
-    def _neighbouring_rows(self) -> dict[Duct, list[tuple[ConduitGroup, Duct]]]:
-        """Per row: the groups that cross a column into another row at the same depth,
-        and that other row."""
+    def _neighbouring_horizontal_ducts(
+        self,
+    ) -> dict[Duct, list[tuple[ConduitGroup, Duct]]]:
+        """Per horizontal duct: the groups that cross a vertical duct into another
+        horizontal duct at the same depth, and that other horizontal duct."""
         neighbours: dict[Duct, list[tuple[ConduitGroup, Duct]]] = {}
         for route in self.routes:
             for a, _, c in zip(route.steps, route.steps[1:], route.steps[2:]):
@@ -203,29 +207,30 @@ class ConduitRouter:
         if port.operator in (Operator.F_INIT, Operator.O_F):
             return self._side_port_ends(port)
 
-        # O_I and S ports connect to the row below the component, or straight to the
-        # first (O_I) or last (S) column of their subtimeline
+        # O_I and S ports connect to the subtimeline duct below the component, or
+        # straight to the first (O_I) or last (S) vertical duct of their subtimeline
         assert isinstance(port.group, HorizontalPortGroup)
         subtimeline = port.group.subtimeline
         if port.operator is Operator.O_I:
-            column = subtimeline.vertical_ducts[0]
-            key = self.grid.order(column) + 0.5
+            vertical_duct = subtimeline.vertical_ducts[0]
+            key = self.grid.order(vertical_duct) + 0.5
         else:
-            column = subtimeline.vertical_ducts[-1]
-            key = self.grid.order(column) - 0.5
+            vertical_duct = subtimeline.vertical_ducts[-1]
+            key = self.grid.order(vertical_duct) - 0.5
         return [
-            (column, Attachment(COLUMN_TOP, None)),
+            (vertical_duct, Attachment(VERTICAL_DUCT_TOP, None)),
             (component.subtimeline_duct, Attachment(key, "up")),
         ]
 
     def _side_port_ends(self, port: PortBlock) -> list[tuple[Duct, Attachment]]:
-        """Columns that an F_INIT or O_F port connects to.
+        """Vertical ducts that an F_INIT or O_F port connects to.
 
-        That is the column next to the port. If the component is the first (F_INIT)
-        or last (O_F) one of its timeline, and that timeline is the first or last
-        subtimeline of its parent component, nothing is in between the port and the
-        column next to the parent component either: the port also connects straight
-        across to that column, at the height of the port. And so on, up the timelines.
+        That is the vertical duct next to the port. If the component is the first
+        (F_INIT) or last (O_F) one of its timeline, and that timeline is the first or
+        last subtimeline of its parent component, nothing is in between the port and
+        the vertical duct next to the parent component either: the port also connects
+        straight across to that duct, at the height of the port. And so on, up the
+        timelines.
         """
         f_init = port.operator is Operator.F_INIT
         side: Side = "right" if f_init else "left"
@@ -234,8 +239,8 @@ class ConduitRouter:
         component = port.component
         ends: list[tuple[Duct, Attachment]] = []
         while True:
-            column = component.left_duct if f_init else component.right_duct
-            ends.append((column, Attachment(key, side)))
+            vertical_duct = component.left_duct if f_init else component.right_duct
+            ends.append((vertical_duct, Attachment(key, side)))
             timeline, parent = component.timeline, component.timeline.parent
             if parent is None:
                 return ends
@@ -245,9 +250,9 @@ class ConduitRouter:
                 or parent.subtimelines[first_or_last] is not timeline
             ):
                 return ends
-            # The port is one timeline level deeper relative to the parent's column
+            # The port is one timeline level deeper relative to the parent's duct
             component = parent
-            key += COLUMN_LEVEL
+            key += VERTICAL_DUCT_LEVEL
 
     def _model_port_ends(
         self, conduit: Conduit, sending: bool
@@ -255,21 +260,22 @@ class ConduitRouter:
         """Ducts that a conduit from or to a model port can start or end in.
 
         Model ports are the left (F_INIT) or right (O_F) ends of the top lanes of the
-        root row: they are stacked in the top corners of the model, each at the height
-        of its lane (see _model_port_lanes), so their conduits enter the row straight.
+        root top duct: they are stacked in the top corners of the model, each at the
+        height of its lane (see _model_port_lanes), so their conduits enter the duct
+        straight.
         """
         name = conduit.sending_port() if sending else conduit.receiving_port()
         operator = self.model_block.model.ports[name].operator
         if operator not in (Operator.F_INIT, Operator.O_F):
             return []  # Model S and O_I ports are not supported
         end = self.grid.root_ends[0 if operator is Operator.F_INIT else 1]
-        return [(self._root_row, Attachment(end, None))]
+        return [(self._root_top_duct, Attachment(end, None))]
 
     def _allowed(self, duct: Duct, conduit: Conduit) -> bool:
         """Whether a conduit may use a duct.
 
-        The row below a component is only used by conduits from or to that component
-        or a component below it, other conduits go over the component.
+        The subtimeline duct below a component is only used by conduits from or to
+        that component or a component below it, other conduits go over the component.
         """
         below = self.grid.components_below(duct)
         if below is None:
@@ -341,8 +347,8 @@ class ConduitRouter:
         return steps[::-1]
 
     def _align_ports(self) -> None:
-        """Put O_I and S ports above the lane of the column that they connect straight
-        to (see HorizontalPortGroup.calc_layout)."""
+        """Put O_I and S ports above the lane of the vertical duct that they connect
+        straight to (see HorizontalPortGroup.calc_layout)."""
         for route in self.routes:
             for sending, step in [(True, route.steps[0]), (False, route.steps[-1])]:
                 port = self._port(route.conduit, sending)
@@ -365,8 +371,8 @@ class ConduitRouter:
     def model_port_position(self, name: Reference) -> tuple[float, float]:
         """Position where conduits connect to a connected F_INIT or O_F model port:
         on the left or right edge of the model, at the height of its lane in the root
-        row."""
-        y = self._root_row.lane_of(self._model_port_groups[name]).pos
+        top duct."""
+        y = self._root_top_duct.lane_of(self._model_port_groups[name]).pos
         pm = settings.port_margin
         f_init = self.model_block.model.ports[name].operator is Operator.F_INIT
         return (pm if f_init else self.model_block.width - pm), y
