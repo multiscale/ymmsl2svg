@@ -84,7 +84,7 @@ class PortBlock:
 
 
 class VerticalPortGroup(SvgBlock):
-    """The F_INIT or the O_F ports of a component, in a column on one of its sides."""
+    """The F_INIT or the O_F ports of a component, stacked on its left or right side."""
 
     def __init__(self, component: "ComponentBlock", operator: Operator) -> None:
         super().__init__()

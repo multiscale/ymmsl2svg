@@ -14,7 +14,7 @@ class TimelineLayer:
         self.timeline_blocks: list[TimelineBlock] = []
 
         self.top_duct_height: float = 0
-        """Height of the tallest top conduit duct in this layer."""
+        """Height of the tallest top duct in this layer."""
         self.component_height: float = 0
         """Height of the tallest component rectangle in this layer."""
         self.port_group_height: float = 0
@@ -22,7 +22,7 @@ class TimelineLayer:
 
     @property
     def height(self) -> float:
-        """Height of this layer: the top conduit duct, components and O_I/S ports.
+        """Height of this layer: the top duct, components and O_I/S ports.
 
         The timelines in the next layer are placed directly below this height.
         """

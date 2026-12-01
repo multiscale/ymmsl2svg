@@ -67,7 +67,9 @@ class TimelineBlock(SvgBlock):
             assert len(cblock.ports) == len(component.ports)
             self.components.append(cblock)
 
-    def _iter_cd_and_components(self) -> Iterator[VerticalDuct | ComponentBlock]:
+    def _iter_vertical_ducts_and_components(
+        self,
+    ) -> Iterator[VerticalDuct | ComponentBlock]:
         """Iterate over all VerticalDucts and ComponentBlocks (left to right)."""
         for i, component in enumerate(self.components):
             yield self.vertical_ducts[i]
@@ -108,7 +110,7 @@ class TimelineBlock(SvgBlock):
     def calc_layout(self) -> None:
         """Calculate the size and layout of the timeline block and its contents."""
         width = 0
-        for item in self._iter_cd_and_components():
+        for item in self._iter_vertical_ducts_and_components():
             item.x = width
             item.y = self.layer.top_duct_height
             if isinstance(item, ComponentBlock):
