@@ -8,7 +8,7 @@ from ymmsl2svg.base import SvgBlock
 from ymmsl2svg.settings import settings
 
 if TYPE_CHECKING:
-    from ymmsl2svg.conduit_router import ConduitNet
+    from ymmsl2svg.conduit_router import ConduitGroup
     from ymmsl2svg.timeline_block import TimelineBlock
 
 
@@ -18,31 +18,31 @@ Side = Literal["left", "right", "up", "down"]
 
 @dataclass(frozen=True)
 class Attachment:
-    """Point where a net enters or leaves a duct."""
+    """Point where a conduit group enters or leaves a duct."""
 
     key: float
     """Position along the duct, only used to order attachments (not a coordinate): y
     order for a VerticalDuct, x order for a HorizontalDuct (see ConduitRouter)."""
     side: Side | None
-    """Side the net leaves its lane to, None if it continues along the lane out of the
+    """Side the group leaves its lane to, None if it continues along the lane out of the
     end of the duct."""
     via: "Duct | None" = None
-    """Duct that the net goes into here, if the order of its lanes refines the order of
-    the attachments: the lanes of a column below a row, or of a row below a component
-    next to a column. Lanes must be assigned in that duct first."""
+    """Duct that the group goes into here, if the order of its lanes refines the order
+    of the attachments: the lanes of a column below a row, or of a row below a
+    component next to a column. Lanes must be assigned in that duct first."""
 
 
 @dataclass(eq=False)
 class Lane:
-    """A lane in a duct, holding one or more nets that don't overlap."""
+    """A lane in a duct, holding one or more conduit groups that don't overlap."""
 
     duct: "Duct"
     """Duct this lane is in."""
     index: int
     """Index in the duct: 0 is the left-most (VerticalDuct) or top-most
     (HorizontalDuct) lane."""
-    nets: list["ConduitNet"] = field(default_factory=list)
-    """Nets using this lane."""
+    groups: list["ConduitGroup"] = field(default_factory=list)
+    """Groups using this lane."""
 
     @property
     def offset(self) -> float:
@@ -63,13 +63,14 @@ class Lane:
 
 
 class Duct(SvgBlock):
-    """Base class for ducts: a set of parallel lanes that nets are assigned to."""
+    """Base class for ducts: a set of parallel lanes that conduit groups are assigned
+    to."""
 
     horizontal: bool
     """Direction of the lanes."""
     before: Side
-    """Side towards lane 0: a net leaving its lane to this side passes all lanes with a
-    lower index."""
+    """Side towards lane 0: a group leaving its lane to this side passes all lanes with
+    a lower index."""
     after: Side
     """Side towards the last lane."""
 
@@ -79,12 +80,12 @@ class Duct(SvgBlock):
         """Timeline whose frame self.x and self.y are in, None for the model's frame."""
         self.lanes: list[Lane] = []
         """Lanes, see assign_lanes."""
-        self._attachments: dict[ConduitNet, list[Attachment]] = {}
-        """Where each net enters/leaves this duct."""
-        self._lane_of: dict[ConduitNet, Lane] = {}
-        self._preferred: dict[ConduitNet, int] = {}
-        """Preferred lane index per net, see assign_lanes."""
-        self._spans: dict[ConduitNet, tuple[float, float]] = {}
+        self._attachments: dict[ConduitGroup, list[Attachment]] = {}
+        """Where each group enters/leaves this duct."""
+        self._lane_of: dict[ConduitGroup, Lane] = {}
+        self._preferred: dict[ConduitGroup, int] = {}
+        """Preferred lane index per group, see assign_lanes."""
+        self._spans: dict[ConduitGroup, tuple[float, float]] = {}
         """Cache for _span."""
 
     @property
@@ -97,125 +98,128 @@ class Duct(SvgBlock):
         """Width (VerticalDuct) or height (HorizontalDuct) needed for all lanes."""
         return len(self.lanes) * settings.lane_margin
 
-    def attach(self, net: "ConduitNet", attachment: Attachment) -> None:
-        """Register that `net` enters or leaves this duct at `attachment`."""
-        self._attachments.setdefault(net, []).append(attachment)
+    def attach(self, group: "ConduitGroup", attachment: Attachment) -> None:
+        """Register that `group` enters or leaves this duct at `attachment`."""
+        self._attachments.setdefault(group, []).append(attachment)
 
-    def lane_of(self, net: "ConduitNet") -> Lane:
-        """Lane assigned to a net."""
-        return self._lane_of[net]
+    def lane_of(self, group: "ConduitGroup") -> Lane:
+        """Lane assigned to a group."""
+        return self._lane_of[group]
 
-    def _key(self, net: "ConduitNet", attachment: Attachment) -> float:
-        """Order of an attachment of a net, refined by its lane in attachment.via."""
+    def _key(self, group: "ConduitGroup", attachment: Attachment) -> float:
+        """Order of an attachment of a group, refined by its lane in attachment.via."""
         if attachment.via is None:
             return attachment.key
-        return attachment.key + (attachment.via.lane_of(net).index + 0.5) * 1e-3
+        return attachment.key + (attachment.via.lane_of(group).index + 0.5) * 1e-3
 
-    def _span(self, net: "ConduitNet") -> tuple[float, float]:
-        """First and last attachment of a net along the duct (cached while assigning
+    def _span(self, group: "ConduitGroup") -> tuple[float, float]:
+        """First and last attachment of a group along the duct (cached while assigning
         lanes, as the lanes of attachment.via don't change by then)."""
-        span = self._spans.get(net)
+        span = self._spans.get(group)
         if span is None:
-            keys = [self._key(net, a) for a in self._attachments[net]]
-            span = self._spans[net] = (min(keys), max(keys))
+            keys = [self._key(group, a) for a in self._attachments[group]]
+            span = self._spans[group] = (min(keys), max(keys))
         return span
 
     def assign_lanes(
         self,
-        preferred: dict["ConduitNet", int] | None = None,
-        pinned: list[tuple["ConduitNet", int]] | None = None,
+        preferred: dict["ConduitGroup", int] | None = None,
+        pinned: list[tuple["ConduitGroup", int]] | None = None,
     ) -> None:
-        """Assign a lane to each net, using as few lanes and crossings as possible.
+        """Assign a lane to each group, using as few lanes and crossings as possible.
 
-        Pinned nets come first, each in the lane with its index, or the first lane
-        after it that it doesn't overlap with other pinned nets in. For the other nets,
-        first each net gets its own lane. These are ordered to minimise crossings, then
-        the distance of nets to their preferred lane index, and then the length of the
-        conduits leaving the lanes sideways. Then nets move into the free parts of
-        other lanes, including the pinned ones, as long as that doesn't add crossings
-        (see _merge).
+        Pinned groups come first, each in the lane with its index, or the first lane
+        after it that it doesn't overlap with other pinned groups in. For the other
+        groups, first each group gets its own lane. These are ordered to minimise
+        crossings, then the distance of groups to their preferred lane index, and then
+        the length of the conduits leaving the lanes sideways. Then groups move into the
+        free parts of other lanes, including the pinned ones, as long as that doesn't
+        add crossings (see _merge).
 
-        Finally, empty lanes are added at the start if that moves nets to their
+        Finally, empty lanes are added at the start if that moves groups to their
         preferred lane.
 
         Args:
-            preferred: Preferred lane index per net, for nets that continue in another
-                duct at the same height: they go straight if their index is the same.
-            pinned: (net, lane index) for nets whose lane is fixed, in order of
+            preferred: Preferred lane index per group, for groups that continue in
+                another duct at the same height: they go straight if their index is the
+                same.
+            pinned: (group, lane index) for groups whose lane is fixed, in order of
                 priority.
         """
         self._preferred = preferred or {}
         self._spans = {}
-        pinned_groups: list[list[ConduitNet]] = []
-        for net, index in pinned or []:
-            while index < len(pinned_groups) and self._overlap(
-                pinned_groups[index], [net]
+        pinned_lanes: list[list[ConduitGroup]] = []
+        for group, index in pinned or []:
+            while index < len(pinned_lanes) and self._overlap(
+                pinned_lanes[index], [group]
             ):
                 index += 1
-            while len(pinned_groups) <= index:
-                pinned_groups.append([])
-            pinned_groups[index].append(net)
-        pinned_nets = {net for group in pinned_groups for net in group}
+            while len(pinned_lanes) <= index:
+                pinned_lanes.append([])
+            pinned_lanes[index].append(group)
+        pinned_groups = {group for lane in pinned_lanes for group in lane}
 
-        others = sorted(set(self._attachments) - pinned_nets, key=self._span)
-        groups = [[net] for net in self._order(others)]
-        groups = self._merge(pinned_groups + groups, len(pinned_groups))
-        # Start with empty lanes (after the pinned ones) if all nets with a preferred
+        others = sorted(set(self._attachments) - pinned_groups, key=self._span)
+        lanes = [[group] for group in self._order(others)]
+        lanes = self._merge(pinned_lanes + lanes, len(pinned_lanes))
+        # Start with empty lanes (after the pinned ones) if all groups with a preferred
         # lane are before it
         shifts = [
-            self._preferred[net] - i
-            for i, group in enumerate(groups)
-            for net in group
-            if net in self._preferred
+            self._preferred[group] - i
+            for i, lane in enumerate(lanes)
+            for group in lane
+            if group in self._preferred
         ]
         if shifts and min(shifts) > 0:
-            n = len(pinned_groups)
-            groups = groups[:n] + [[] for _ in range(min(shifts))] + groups[n:]
-        self.lanes = [Lane(self, i, group) for i, group in enumerate(groups)]
-        self._lane_of = {net: lane for lane in self.lanes for net in lane.nets}
+            n = len(pinned_lanes)
+            lanes = lanes[:n] + [[] for _ in range(min(shifts))] + lanes[n:]
+        self.lanes = [Lane(self, i, lane) for i, lane in enumerate(lanes)]
+        self._lane_of = {group: lane for lane in self.lanes for group in lane.groups}
 
     def _merge(
-        self, groups: list[list["ConduitNet"]], fixed: int
-    ) -> list[list["ConduitNet"]]:
-        """Move nets into other lanes where they fit, to use fewer lanes.
+        self, lanes: list[list["ConduitGroup"]], fixed: int
+    ) -> list[list["ConduitGroup"]]:
+        """Move groups into other lanes where they fit, to use fewer lanes.
 
-        The nets of a lane move into the first lane (from the start) that they don't
-        overlap with, if that doesn't add crossings or move nets away from their
+        The groups of a lane move into the first lane (from the start) that they don't
+        overlap with, if that doesn't add crossings or move groups away from their
         preferred lane. The first `fixed` lanes stay where they are.
         """
 
-        def cost(groups: list[list["ConduitNet"]]) -> tuple[int, int]:
+        def cost(lanes: list[list["ConduitGroup"]]) -> tuple[int, int]:
             misaligned = sum(
-                abs(i - self._preferred[net])
-                for i, group in enumerate(groups)
-                for net in group
-                if net in self._preferred
+                abs(i - self._preferred[group])
+                for i, lane in enumerate(lanes)
+                for group in lane
+                if group in self._preferred
             )
-            return self._total_crossings(groups), misaligned
+            return self._total_crossings(lanes), misaligned
 
         merged = True
         while merged:
             merged = False
-            current = cost(groups)
-            for j in range(fixed, len(groups)):
-                for i in range(len(groups)):
-                    if i == j or self._overlap(groups[i], groups[j]):
+            current = cost(lanes)
+            for j in range(fixed, len(lanes)):
+                for i in range(len(lanes)):
+                    if i == j or self._overlap(lanes[i], lanes[j]):
                         continue
                     candidate = [
-                        group + groups[j] if k == i else group
-                        for k, group in enumerate(groups)
+                        lane + lanes[j] if k == i else lane
+                        for k, lane in enumerate(lanes)
                         if k != j
                     ]
                     if cost(candidate) <= current:
-                        groups = candidate
+                        lanes = candidate
                         merged = True
                         break
                 if merged:
                     break
-        return groups
+        return lanes
 
-    def _overlap(self, first: list["ConduitNet"], second: list["ConduitNet"]) -> bool:
-        """Whether any net of `first` overlaps with any net of `second`."""
+    def _overlap(
+        self, first: list["ConduitGroup"], second: list["ConduitGroup"]
+    ) -> bool:
+        """Whether any group of `first` overlaps with any group of `second`."""
         for a, b in itertools.product(first, second):
             lo_a, hi_a = self._span(a)
             lo_b, hi_b = self._span(b)
@@ -223,7 +227,9 @@ class Duct(SvgBlock):
                 return True
         return False
 
-    def _crossings(self, first: list["ConduitNet"], second: list["ConduitNet"]) -> int:
+    def _crossings(
+        self, first: list["ConduitGroup"], second: list["ConduitGroup"]
+    ) -> int:
         """Number of crossings between two lanes, when `first` is before `second`.
 
         A conduit leaving `second` to the `before` side crosses `first`, if `first` is
@@ -243,31 +249,34 @@ class Duct(SvgBlock):
                     crossings += 1
         return crossings
 
-    def _total_crossings(self, groups: list[list["ConduitNet"]]) -> int:
-        """Number of crossings with the nets in `groups` on consecutive lanes."""
+    def _total_crossings(self, lanes: list[list["ConduitGroup"]]) -> int:
+        """Number of crossings with the groups in `lanes` on consecutive lanes."""
         return sum(
-            self._crossings(groups[i], groups[j])
-            for i in range(len(groups))
-            for j in range(i + 1, len(groups))
+            self._crossings(lanes[i], lanes[j])
+            for i in range(len(lanes))
+            for j in range(i + 1, len(lanes))
         )
 
-    def _stub_balance(self, net: "ConduitNet") -> int:
-        """How much a net wants to be at the end rather than at the start: the number
+    def _stub_balance(self, group: "ConduitGroup") -> int:
+        """How much a group wants to be at the end rather than at the start: the number
         of conduits leaving it to the `after` side minus those leaving to `before`."""
-        sides = [attachment.side for attachment in self._attachments[net]]
+        sides = [attachment.side for attachment in self._attachments[group]]
         return sides.count(self.after) - sides.count(self.before)
 
-    def _order(self, nets: list["ConduitNet"]) -> list["ConduitNet"]:
-        """Order of nets (each on its own lane) with the lowest cost, see
+    def _order(self, groups: list["ConduitGroup"]) -> list["ConduitGroup"]:
+        """Order of groups (each on its own lane) with the lowest cost, see
         assign_lanes."""
-        n = len(nets)
+        n = len(groups)
         crossings = [
-            [self._crossings([nets[i]], [nets[j]]) if i != j else 0 for j in range(n)]
+            [
+                self._crossings([groups[i]], [groups[j]]) if i != j else 0
+                for j in range(n)
+            ]
             for i in range(n)
         ]
-        balance = [self._stub_balance(net) for net in nets]
+        balance = [self._stub_balance(group) for group in groups]
 
-        preferred = [self._preferred.get(net) for net in nets]
+        preferred = [self._preferred.get(group) for group in groups]
 
         def cost(order: tuple[int, ...] | list[int]) -> tuple[int, int, int]:
             n_crossings = sum(
@@ -284,7 +293,7 @@ class Duct(SvgBlock):
 
         if n <= 6:
             best = min(itertools.permutations(range(n)), key=cost)
-            return [nets[k] for k in best]
+            return [groups[k] for k in best]
 
         # Too many lanes to try all orders: swap neighbours while that improves. A
         # swap only changes the cost of the two lanes involved.
@@ -309,7 +318,7 @@ class Duct(SvgBlock):
                 if swap_delta(i, order[i], order[i + 1]) < (0, 0, 0):
                     order[i], order[i + 1] = order[i + 1], order[i]
                     improved = True
-        return [nets[k] for k in order]
+        return [groups[k] for k in order]
 
 
 class VerticalDuct(Duct):

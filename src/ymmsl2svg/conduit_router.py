@@ -4,7 +4,7 @@ Routing happens in three steps:
 
 1. Path: for each conduit, find the sequence of ducts in the grid with the fewest
    bends from its sending to its receiving port (_find_path).
-2. Lanes: each duct assigns a lane to each net passing through it (see
+2. Lanes: each duct assigns a lane to each conduit group passing through it (see
    Duct.assign_lanes).
 3. Drawing: a conduit goes along its lane in each duct, so its path alternates between
    the x of a column lane and the y of a row lane, and only bends between two ducts
@@ -32,8 +32,9 @@ COLUMN_LEVEL = 2e6
 timeline level apart (see _side_port_ends)."""
 
 
-class ConduitNet:
-    """All conduits leaving one sending port, drawn as one line that branches."""
+class ConduitGroup:
+    """Conduits with the same sender (a multicast in yMMSL), drawn as one line that
+    branches."""
 
     def __init__(self, sender: Reference) -> None:
         self.sender = sender
@@ -56,8 +57,8 @@ class ConduitRoute:
     """Route of a single conduit over the grid."""
 
     conduit: Conduit
-    net: ConduitNet
-    """Net of the conduit, which determines its lane in each duct."""
+    group: ConduitGroup
+    """Group of the conduit, which determines its lane in each duct."""
     steps: list[Step]
     """Ducts the conduit goes through, from sender to receiver."""
 
@@ -83,7 +84,7 @@ class ConduitRoute:
 
         # Move along the lane of the previous duct to the lane of the next one
         for step in self.steps:
-            pos = step.duct.lane_of(self.net).pos
+            pos = step.duct.lane_of(self.group).pos
             if step.duct.horizontal:
                 move(x, pos)
             else:
@@ -105,32 +106,32 @@ class ConduitRouter:
         """Grid of ducts that the conduits are routed over."""
 
         self.routes: list[ConduitRoute] = []
-        nets: dict[Reference, ConduitNet] = {}
-        self._model_port_nets: dict[Reference, ConduitNet] = {}
-        """Net of the conduits of each connected model port."""
+        groups: dict[Reference, ConduitGroup] = {}
+        self._model_port_groups: dict[Reference, ConduitGroup] = {}
+        """Group of the conduits of each connected model port."""
         for conduit in model_block.model.conduits:
             starts = self._ends(conduit, sending=True)
             targets = dict(self._ends(conduit, sending=False))
             if not starts or not targets:
                 continue  # Model S or O_I port, not supported
-            net = nets.setdefault(conduit.sender, ConduitNet(conduit.sender))
+            group = groups.setdefault(conduit.sender, ConduitGroup(conduit.sender))
             for sending in (True, False):
                 if self._port(conduit, sending) is None:
                     name = (
                         conduit.sending_port() if sending else conduit.receiving_port()
                     )
-                    self._model_port_nets.setdefault(name, net)
+                    self._model_port_groups.setdefault(name, group)
             steps = self._find_path(conduit, starts, targets)
             for step in steps:
-                step.duct.attach(net, step.entry)
-                step.duct.attach(net, step.exit)
-            self.routes.append(ConduitRoute(conduit, net, steps))
+                step.duct.attach(group, step.entry)
+                step.duct.attach(group, step.exit)
+            self.routes.append(ConduitRoute(conduit, group, steps))
 
         # The order of the lanes in a row depends on the columns below it, and that of
         # a column on the rows below its neighbouring components (see
         # Attachment.via). So assign lanes from the deepest timelines up, and for
         # each timeline first in its columns, then in the row above it.
-        # Rows at the same depth are assigned from left to right, so a net crossing a
+        # Rows at the same depth are assigned from left to right, so a group crossing a
         # column from one row into the next can prefer the lane it has in the first.
         ducts = {step.duct for route in self.routes for step in route.steps}
         self.ducts = sorted(ducts, key=self._assignment_order)
@@ -138,8 +139,8 @@ class ConduitRouter:
         neighbours = self._neighbouring_rows()
         for duct in self.ducts:
             preferred = {
-                net: other.lane_of(net).index
-                for net, other in neighbours.get(duct, [])
+                group: other.lane_of(group).index
+                for group, other in neighbours.get(duct, [])
                 if other.lanes
             }
             pinned = self._model_port_lanes() if duct is self._root_row else []
@@ -150,16 +151,16 @@ class ConduitRouter:
     def _root_row(self) -> HorizontalDuct:
         return self.model_block.top_duct
 
-    def _model_port_lanes(self) -> list[tuple[ConduitNet, int]]:
-        """Lanes of the root row to pin the nets of the model ports to: the k-th
+    def _model_port_lanes(self) -> list[tuple[ConduitGroup, int]]:
+        """Lanes of the root row to pin the groups of the model ports to: the k-th
         F_INIT and the k-th O_F port of the model prefer lane k (see
         _model_port_ends)."""
         pinned = []
         for operator in (Operator.F_INIT, Operator.O_F):
             for index, name in enumerate(self.model_block.stacked_ports(operator)):
-                net = self._model_port_nets.get(name)
-                if net is not None and net not in {n for n, _ in pinned}:
-                    pinned.append((net, index))
+                group = self._model_port_groups.get(name)
+                if group is not None and group not in {n for n, _ in pinned}:
+                    pinned.append((group, index))
         return pinned
 
     def _assignment_order(self, duct: Duct) -> tuple[int, bool, int]:
@@ -167,10 +168,10 @@ class ConduitRouter:
         columns before rows, then from left to right."""
         return -self.grid.depth(duct), duct.horizontal, self.grid.order(duct)
 
-    def _neighbouring_rows(self) -> dict[Duct, list[tuple[ConduitNet, Duct]]]:
-        """Per row: the nets that cross a column into another row at the same depth,
+    def _neighbouring_rows(self) -> dict[Duct, list[tuple[ConduitGroup, Duct]]]:
+        """Per row: the groups that cross a column into another row at the same depth,
         and that other row."""
-        neighbours: dict[Duct, list[tuple[ConduitNet, Duct]]] = {}
+        neighbours: dict[Duct, list[tuple[ConduitGroup, Duct]]] = {}
         for route in self.routes:
             for a, _, c in zip(route.steps, route.steps[1:], route.steps[2:]):
                 if (
@@ -178,8 +179,8 @@ class ConduitRouter:
                     and c.duct.horizontal
                     and self.grid.depth(a.duct) == self.grid.depth(c.duct)
                 ):
-                    neighbours.setdefault(a.duct, []).append((route.net, c.duct))
-                    neighbours.setdefault(c.duct, []).append((route.net, a.duct))
+                    neighbours.setdefault(a.duct, []).append((route.group, c.duct))
+                    neighbours.setdefault(c.duct, []).append((route.group, a.duct))
         return neighbours
 
     def _port(self, conduit: Conduit, sending: bool) -> PortBlock | None:
@@ -350,7 +351,7 @@ class ConduitRouter:
                     and port.operator in (Operator.O_I, Operator.S)
                     and not step.duct.horizontal
                 ):
-                    port.lane = step.duct.lane_of(route.net)
+                    port.lane = step.duct.lane_of(route.group)
 
     def _endpoint(self, route: ConduitRoute, sending: bool) -> tuple[float, float]:
         """Position of the sending or receiving port of a route."""
@@ -365,7 +366,7 @@ class ConduitRouter:
         """Position where conduits connect to a connected F_INIT or O_F model port:
         on the left or right edge of the model, at the height of its lane in the root
         row."""
-        y = self._root_row.lane_of(self._model_port_nets[name]).pos
+        y = self._root_row.lane_of(self._model_port_groups[name]).pos
         pm = settings.port_margin
         f_init = self.model_block.model.ports[name].operator is Operator.F_INIT
         return (pm if f_init else self.model_block.width - pm), y
