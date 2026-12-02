@@ -27,7 +27,9 @@ class Settings:
 
     lane_margin: float = 8  # Must be >= port_size, and > conduit_width!
     """Spacing between the lanes that conduits run along (see conduit_ducts). O_I and
-    S ports are spaced the same way, so they can line up with the lanes below them."""
+    S ports are spaced the same way, so they can line up with the lanes below them, and
+    so are the F_INIT and O_F ports of the model, which line up with the lanes of the
+    top duct."""
     conduit_width: float = 2
 
 
