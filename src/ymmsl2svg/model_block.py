@@ -3,7 +3,7 @@ import sys
 from functools import cmp_to_key
 
 import svg
-from ymmsl.v0_2 import Conduit, Identifier, Model, Operator
+from ymmsl.v0_2 import Conduit, Identifier, Model, Operator, Port
 
 from ymmsl2svg.base import SvgBlock
 from ymmsl2svg.conduit_ducts import HorizontalDuct
@@ -101,15 +101,17 @@ class ModelBlock(SvgBlock):
             # And then input ports
             self.timeline_block.sort_input_ports(cmp_to_key(self._input_cmp))
             # Model O_F ports: those fed by earlier components go first
-            self.o_f_ports.sort(
-                key=lambda port: min(
-                    (
-                        self.component_sort_keys.get(c.sending_component(), ())
-                        for c in self.conduits_per_port[port.name]
-                    ),
-                    default=(),
-                )
-            )
+            self.o_f_ports.sort(key=self._o_f_sort_key)
+
+    def _o_f_sort_key(self, port: Port) -> tuple[int, ...]:
+        """Sort key for model O_F ports: the earliest component sending to the port."""
+        return min(
+            (
+                self.component_sort_keys.get(conduit.sending_component(), ())
+                for conduit in self.conduits_per_port[port.name]
+            ),
+            default=(),
+        )
 
     def _sorted_component_keys(self, conduits: list[Conduit]) -> list[tuple[int, ...]]:
         """Return sorted component keys of the conduit receivers."""
@@ -170,23 +172,25 @@ class ModelBlock(SvgBlock):
         """Comparison function for model ports"""
         return -1 if self.port_indices[port1] < self.port_indices[port2] else 1
 
-    def stacked_ports(self, operator: Operator) -> list[Identifier]:
-        """Names of the connected F_INIT or O_F model ports, from top to bottom (see
-        ConduitRouter._model_port_lanes)."""
-        ports = self.f_init_ports if operator is Operator.F_INIT else self.o_f_ports
-        return [port.name for port in ports if self.conduits_per_port[port.name]]
-
     def calc_layout(self) -> None:
         """Calculate layout of all internal components"""
         pm = settings.port_margin
         self.timeline_layer.calc_layout()
         self.width = self.timeline_block.width + 4 * pm
-        self.height = self.timeline_block.height + 4 * pm
         self.timeline_block.x = self.timeline_block.y = 2 * pm
         duct = self.top_duct
         duct.x, duct.y = 2 * pm, 2 * pm
         duct.width = self.timeline_block.width
         duct.height = self.timeline_layer.top_duct_height
+        # Disconnected model ports are stacked below the lanes of the top duct
+        disconnected = max(
+            sum(not self.conduits_per_port[port.name] for port in ports)
+            for ports in (self.f_init_ports, self.o_f_ports)
+        )
+        self.height = 4 * pm + max(
+            self.timeline_block.height,
+            duct.height + disconnected * settings.lane_margin,
+        )
 
     def to_svg(self) -> svg.G:
         pm = settings.port_margin
@@ -202,15 +206,20 @@ class ModelBlock(SvgBlock):
             elements=[svg.Title(text=f"Model: {self.model.name}")],
         )
         group.elements.append(model_block)
-        # Draw the connected F_INIT and O_F ports
-        for operator in (Operator.F_INIT, Operator.O_F):
-            for name in self.stacked_ports(operator):
-                _, y = self.router.model_port_position(name)
-                if operator is Operator.F_INIT:
-                    useid, x = "#port-f_init", pm - settings.port_size
+        # Draw the F_INIT and O_F ports: a connected port at the height of its lane in
+        # the top duct, the disconnected ports below the lanes
+        for ports, useid, x in (
+            (self.f_init_ports, "#port-f_init", pm - settings.port_size),
+            (self.o_f_ports, "#port-o_f", self.width - pm + settings.port_size),
+        ):
+            disconnected_y = self.top_duct.y + self.top_duct.height
+            for port in ports:
+                if self.conduits_per_port[port.name]:
+                    _, y = self.router.model_port_position(port.name)
                 else:
-                    useid, x = "#port-o_f", self.width - pm + settings.port_size
-                title = svg.Title(text=str(name))
+                    y = disconnected_y + settings.lane_margin / 2
+                    disconnected_y += settings.lane_margin
+                title = svg.Title(text=str(port.name))
                 group.elements.append(svg.Use(href=useid, x=x, y=y, elements=[title]))
         group.elements.append(self.timeline_block.to_svg())
         group.elements.append(self.router.to_svg())

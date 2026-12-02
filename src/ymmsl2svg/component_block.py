@@ -5,7 +5,7 @@ import svg
 from ymmsl.v0_2 import Component, Conduit, Identifier, Operator, Port
 
 from ymmsl2svg.base import SvgBlock
-from ymmsl2svg.conduit_ducts import HorizontalDuct
+from ymmsl2svg.conduit_ducts import HorizontalDuct, VerticalDuct
 from ymmsl2svg.port_groups import (
     HorizontalPortGroup,
     PortBlock,
@@ -15,9 +15,7 @@ from ymmsl2svg.port_groups import (
 from ymmsl2svg.settings import settings
 
 if TYPE_CHECKING:
-    from ymmsl2svg.conduit_ducts import VerticalDuct
     from ymmsl2svg.timeline_block import TimelineBlock
-    from ymmsl2svg.timeline_layer import TimelineLayer
 
 
 class ComponentBlock(SvgBlock):
@@ -27,8 +25,8 @@ class ComponentBlock(SvgBlock):
         self,
         component: Component,
         timeline: "TimelineBlock",
-        left_duct: "VerticalDuct",
-        right_duct: "VerticalDuct",
+        left_duct: VerticalDuct,
+        right_duct: VerticalDuct,
     ) -> None:
         super().__init__()
         # Geometry
@@ -84,11 +82,6 @@ class ComponentBlock(SvgBlock):
         subtimeline.port_group = group
         for port in ports:
             self.ports[port.name] = group.add_port(port)
-
-    @property
-    def layer(self) -> "TimelineLayer":
-        """Timeline layer that this component is in."""
-        return self.timeline.layer
 
     @property
     def port_groups(self) -> list[PortGroup]:
@@ -162,7 +155,7 @@ class ComponentBlock(SvgBlock):
         if self.subtimelines:
             duct = self.subtimeline_duct
             duct.x, duct.width = self.component_x, self.component_width
-            duct.y = self.layer.height
+            duct.y = self.timeline.layer.height
             duct.height = self.subtimelines[0].layer.top_duct_height
         subtimelines_width = sum(subtl.width for subtl in self.subtimelines)
         x = self.component_x + (self.component_width - subtimelines_width) / 2
@@ -171,7 +164,7 @@ class ComponentBlock(SvgBlock):
             # The subtimeline is aligned with its timeline layer, so it may be lower
             # than the bottom of the port group: the conduits then extend up to the
             # ports.
-            subtl.x, subtl.y = x, self.layer.height
+            subtl.x, subtl.y = x, self.timeline.layer.height
             # The port group is positioned in the frame of the subtimeline
             group.x, group.y, group.width = 0, top - subtl.y, subtl.width
             group.calc_layout()

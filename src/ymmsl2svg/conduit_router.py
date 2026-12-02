@@ -112,10 +112,12 @@ class ConduitRouter:
         """Lanes of the root top duct to pin the groups of the model ports to: the k-th
         F_INIT and the k-th O_F port of the model prefer lane k (see
         _model_port_ends)."""
+        model_block = self.model_block
         pinned = []
-        for operator in (Operator.F_INIT, Operator.O_F):
-            for index, name in enumerate(self.model_block.stacked_ports(operator)):
-                group = self._model_port_groups.get(name)
+        for ports in (model_block.f_init_ports, model_block.o_f_ports):
+            connected = [p for p in ports if model_block.conduits_per_port[p.name]]
+            for index, port in enumerate(connected):
+                group = self._model_port_groups.get(port.name)
                 if group is not None and group not in {n for n, _ in pinned}:
                     pinned.append((group, index))
         return pinned
