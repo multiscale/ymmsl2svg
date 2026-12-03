@@ -177,7 +177,7 @@ class ModelBlock(SvgBlock):
         pm = settings.port_margin
         self.timeline_layer.calc_layout()
         self.width = self.timeline_block.width + 4 * pm
-        self.timeline_block.x = self.timeline_block.y = 2 * pm
+        self.timeline_block.translate(2 * pm, 2 * pm)
         duct = self.top_duct
         duct.x, duct.y = 2 * pm, 2 * pm
         duct.width = self.timeline_block.width

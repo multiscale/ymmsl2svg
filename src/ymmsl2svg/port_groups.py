@@ -31,9 +31,9 @@ class PortBlock:
         self.conduits: list[Conduit] = []
         """Conduits connected to this port."""
         self.x: float = 0
-        """x-position of the port, see class docs for the frame."""
+        """x-position of the port."""
         self.y: float = 0
-        """y-position of the port, see class docs for the frame."""
+        """y-position of the port."""
         self.lane: Lane | None = None
         """For an O_I or S port: lane of the vertical duct of the subtimeline that its
         conduits go straight down/up to, if any (set by the ConduitRouter)."""
@@ -60,7 +60,7 @@ class PortBlock:
 
     @property
     def position(self) -> tuple[float, float]:
-        """(x, y) position of the port, see class docs for the frame."""
+        """(x, y) position of the port."""
         return (self.x, self.y)
 
     @property
@@ -150,6 +150,13 @@ class VerticalPortGroup(SvgBlock):
             port.x, port.y = x, y
             y += settings.port_margin
 
+    def translate(self, dx: float, dy: float) -> None:
+        """Move this group and its ports."""
+        super().translate(dx, dy)
+        for port in self._ports:
+            port.x += dx
+            port.y += dy
+
     def to_svg(self) -> svg.G:
         """Build the SVG representing these ports."""
         group = super().to_svg()
@@ -227,10 +234,9 @@ class HorizontalPortGroup(SvgBlock):
         """
         self.height = self.minimum_height
         # The subtimeline may be lower than the bottom of this group (see
-        # ComponentBlock._calc_subtimeline_layout): then port_y is negative and the
-        # conduits extend up to the ports.
+        # ComponentBlock._calc_subtimeline_layout): then the conduits extend up to the
+        # ports.
         port_y = self.y + self.height
-        assert port_y <= 0
         # A port whose conduits go straight down (O_I) or up (S) to a vertical duct of
         # the subtimeline is placed above its lane in that duct. The other O_I ports go
         # to the right of the first vertical duct, the other S ports to the left of the
@@ -251,6 +257,13 @@ class HorizontalPortGroup(SvgBlock):
             else:
                 port.x, s_x = s_x, s_x - settings.lane_margin
             port.y = port_y
+
+    def translate(self, dx: float, dy: float) -> None:
+        """Move this group and its ports."""
+        super().translate(dx, dy)
+        for port in self.o_i_ports + self.s_ports:
+            port.x += dx
+            port.y += dy
 
     def to_svg(self) -> svg.G:
         """Build the SVG representing these ports."""

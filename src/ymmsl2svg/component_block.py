@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING
 
 import svg
@@ -30,8 +30,6 @@ class ComponentBlock(SvgBlock):
     ) -> None:
         super().__init__()
         # Geometry
-        self.component_x: float = 0
-        """x-position of the component rectangle"""
         self.component_width: float = 0
         """Width of the component rectangle"""
         self.component_height: float = 0
@@ -78,10 +76,13 @@ class ComponentBlock(SvgBlock):
         subtimeline.parent = self
         group = HorizontalPortGroup(self, subtimeline)
         self.o_i_s_groups.append(group)
-        # The ports are positioned and drawn in the frame of the subtimeline
-        subtimeline.port_group = group
         for port in ports:
             self.ports[port.name] = group.add_port(port)
+
+    @property
+    def component_x(self) -> float:
+        """x-position of the component rectangle"""
+        return self.x + settings.port_size
 
     @property
     def port_groups(self) -> list[PortGroup]:
@@ -127,7 +128,6 @@ class ComponentBlock(SvgBlock):
         )
         # Make space for f_init and o_f ports
         self.width = self.component_width + 2 * settings.port_size
-        self.component_x = self.x + settings.port_size
 
         self.component_height = self.minimum_component_height
 
@@ -164,11 +164,14 @@ class ComponentBlock(SvgBlock):
             # The subtimeline is aligned with its timeline layer, so it may be lower
             # than the bottom of the port group: the conduits then extend up to the
             # ports.
-            subtl.x, subtl.y = x, self.timeline.layer.height
-            # The port group is positioned in the frame of the subtimeline
-            group.x, group.y, group.width = 0, top - subtl.y, subtl.width
+            subtl.translate(x, self.timeline.layer.height)
+            group.x, group.y, group.width = x, top, subtl.width
             group.calc_layout()
             x += subtl.width
+
+    def children(self) -> Iterable[SvgBlock]:
+        """Port groups, subtimeline duct and subtimelines of this component."""
+        return [*self.port_groups, self.subtimeline_duct, *self.subtimelines]
 
     @property
     def o_i_s_height(self) -> float:
@@ -218,6 +221,6 @@ class ComponentBlock(SvgBlock):
         group.elements.extend([component, text])
 
         # Draw ports
-        group.elements.extend([self.f_init_group.to_svg(), self.o_f_group.to_svg()])
+        group.elements.extend(port_group.to_svg() for port_group in self.port_groups)
 
         return group

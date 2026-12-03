@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 
 import svg
 from ymmsl.v0_2 import Reference
@@ -6,7 +6,6 @@ from ymmsl.v0_2 import Reference
 from ymmsl2svg.base import SvgBlock
 from ymmsl2svg.component_block import ComponentBlock
 from ymmsl2svg.conduit_ducts import HorizontalDuct, VerticalDuct
-from ymmsl2svg.port_groups import HorizontalPortGroup
 from ymmsl2svg.timeline_layer import TimelineLayer
 from ymmsl2svg.timeline_tree import TimelineTree
 
@@ -42,10 +41,6 @@ class TimelineBlock(SvgBlock):
             VerticalDuct(self) for _ in range(len(tree.components) + 1)
         ]
         """Vertical ducts left and right of each component."""
-
-        self.port_group: HorizontalPortGroup | None = None
-        """O_I and S ports of the parent component in this timeline (set by
-        ComponentBlock.add_subtimeline), None for the root timeline."""
 
         # Order of components is determined by TimelineTree. Each component gets the
         # subtimelines that its O_I and S ports send/receive in. These share the
@@ -107,8 +102,18 @@ class TimelineBlock(SvgBlock):
         for subtimeline in self.subtimelines:
             subtimeline.sort_input_ports(key)
 
+    def children(self) -> Iterable[SvgBlock]:
+        """Vertical ducts and components of this timeline. The top duct and the
+        subtimelines are positioned by the parent component (see
+        ComponentBlock.children)."""
+        return [*self.vertical_ducts, *self.components]
+
     def calc_layout(self) -> None:
-        """Calculate the size and layout of the timeline block and its contents."""
+        """Calculate the size and layout of the timeline block and its contents.
+
+        The timeline is laid out with its top-left corner at (0, 0). The parent then
+        moves it to its place (see ComponentBlock._calc_subtimeline_layout).
+        """
         width = 0
         for item in self._iter_vertical_ducts_and_components():
             item.x = width
@@ -131,23 +136,14 @@ class TimelineBlock(SvgBlock):
 
     @property
     def origin(self) -> tuple[float, float]:
-        """Position of this timeline in the frame of the model."""
-        if self.parent is None:
-            return (self.x, self.y)
-        parent_x, parent_y = self.parent.timeline.origin
-        return (parent_x + self.x, parent_y + self.y)
+        """Origin of the frame of this timeline, in the frame of the model: (0, 0), as
+        all coordinates are absolute after the layout (see SvgBlock)."""
+        return (0, 0)
 
     def to_svg(self) -> svg.G:
-        """Build the SVG representing this timeline.
-
-        The contents of a timeline are laid out in its own frame, so the group is
-        translated to (self.x, self.y).
-        """
+        """Build the SVG representing this timeline."""
         group = super().to_svg()
         assert group.elements is not None
-        group.transform = [svg.Translate(self.x, self.y)]
-        if self.port_group is not None:
-            group.elements.append(self.port_group.to_svg())
         group.elements.extend(component.to_svg() for component in self.components)
         group.elements.extend(tl.to_svg() for tl in self.subtimelines)
         return group
