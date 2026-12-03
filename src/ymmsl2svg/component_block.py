@@ -5,7 +5,7 @@ import svg
 from ymmsl.v0_2 import Component, Conduit, Identifier, Operator, Port
 
 from ymmsl2svg.base import SvgBlock
-from ymmsl2svg.conduit_ducts import HorizontalDuct, VerticalDuct
+from ymmsl2svg.conduit_ducts import VerticalDuct
 from ymmsl2svg.port_groups import (
     HorizontalPortGroup,
     PortBlock,
@@ -43,8 +43,6 @@ class ComponentBlock(SvgBlock):
         # Vertical ducts for conduits to the left/right of this component
         self.left_duct = left_duct
         self.right_duct = right_duct
-        self.subtimeline_duct = HorizontalDuct()
-        """Horizontal duct below this component, above its subtimelines."""
 
         # Ports
         self.f_init_group = VerticalPortGroup(self, Operator.F_INIT)
@@ -149,14 +147,7 @@ class ComponentBlock(SvgBlock):
         Each subtimeline gets a segment of the component's width, as wide as the
         subtimeline itself. The segments are centered below the component. The O_I and
         S ports for each subtimeline go right below the component, above its segment.
-        The subtimeline duct below this component spans the component's width, at the
-        top of the subtimelines.
         """
-        if self.subtimelines:
-            duct = self.subtimeline_duct
-            duct.x, duct.width = self.component_x, self.component_width
-            duct.y = self.timeline.layer.height
-            duct.height = self.subtimelines[0].layer.top_duct_height
         subtimelines_width = sum(subtl.width for subtl in self.subtimelines)
         x = self.component_x + (self.component_width - subtimelines_width) / 2
         top = self.y + self.component_height
@@ -170,8 +161,8 @@ class ComponentBlock(SvgBlock):
             x += subtl.width
 
     def children(self) -> Iterable[SvgBlock]:
-        """Port groups, subtimeline duct and subtimelines of this component."""
-        return [*self.port_groups, self.subtimeline_duct, *self.subtimelines]
+        """Port groups and subtimelines of this component."""
+        return [*self.port_groups, *self.subtimelines]
 
     @property
     def o_i_s_height(self) -> float:

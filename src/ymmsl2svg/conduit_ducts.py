@@ -4,9 +4,9 @@ Ducts are the open strips between components:
 
 - A VerticalDuct runs between two components of a timeline: each component sits
   between its left_duct and its right_duct.
-- A HorizontalDuct runs above a timeline: it is the top_duct of that timeline, and the
-  subtimeline_duct of the component above it. The root top duct is
-  ModelBlock.top_duct.
+- A HorizontalDuct runs across the whole model at the top of a TimelineLayer: it is
+  the top_duct of all timelines in that layer, and is crossed by the vertical ducts of
+  the layers above that reach down to it. The root top duct is ModelBlock.top_duct.
 
 A duct is a set of parallel lanes, and grows with the number of lanes. Each lane holds
 one or more conduit groups (ConduitGroup) that don't overlap.
@@ -57,11 +57,12 @@ class Attachment:
     (see DuctGrid.key)."""
     side: Side | None
     """Side the group leaves its lane to, None if it continues along the lane out of the
-    end of the duct."""
+    end of the duct. At a junction between two ducts, the sides depend on the route, so
+    they are set once it is found (see ConduitRouter._set_junction_sides)."""
     via: "Duct | None" = None
     """Duct that the group goes into here, if the order of its lanes refines the order
     of the attachments: the lanes of a vertical duct below a horizontal duct, or of a
-    subtimeline duct next to a vertical duct. Lanes must be assigned in that duct
+    horizontal duct that a vertical duct crosses. Lanes must be assigned in that duct
     first."""
 
 
@@ -154,21 +155,21 @@ class VerticalDuct(Duct):
 
 
 class HorizontalDuct(Duct):
-    """Duct above a timeline, with horizontal lanes.
+    """Duct across the whole model at the top of a TimelineLayer, with horizontal lanes.
 
-    It is the top_duct of the timeline below it, and the subtimeline_duct of the
-    component above it: the subtimelines of one component share a single
-    HorizontalDuct. The root top duct is ModelBlock.top_duct.
+    It is the top_duct of all timelines in that layer (owned by the TimelineLayer). The
+    vertical ducts of the layers above that reach down to it cross it, and split it into
+    regions (see conduit_duct_grid). The root top duct is ModelBlock.top_duct.
     """
 
     horizontal = True
     before = "up"
     after = "down"
 
-    @property
-    def minimum_height(self) -> float:
-        """The minimum height needed for all lanes."""
-        return self.size
+    def calc_layout(self) -> None:
+        """Set the height of this duct, the TimelineLayer sets the rest (see
+        TimelineLayer.position_ducts)."""
+        self.height = self.size
 
 
 @dataclass

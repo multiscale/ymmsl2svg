@@ -8,8 +8,9 @@ step 7:
    (branching) line, so it gets one lane per duct.
 3. Path: for each conduit, find the route over the grid with the fewest bends, from a
    duct next to its sending port to a duct next to its receiving port (_port_ducts,
-   _find_path). A subtimeline duct is only used by conduits to or from its component
-   or a component below it (_allowed). The result is a ConduitRoute: one Step per
+   _find_path). Below a component, a horizontal duct is only used by conduits to or
+   from that component or a component below it, and its other regions are closed for
+   now (_allowed, see conduit_duct_grid). The result is a ConduitRoute: one Step per
    duct, which records where the conduit enters and leaves that duct (Attachment).
 4. Lanes: once all paths are known, each duct uses the attachments of the groups
    passing through it to give each group a lane, with as few crossings as possible
@@ -25,6 +26,7 @@ step 7:
 
 import heapq
 import itertools
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import svg
@@ -48,7 +50,8 @@ if TYPE_CHECKING:
 
 VERTICAL_DUCT_LEVEL = 2 * 10**6
 """Difference between the attachment keys in a vertical duct of the ports of components
-one timeline level apart (see _side_port_ducts)."""
+one timeline level apart (see _side_port_ducts). The layer ducts that cross the vertical
+duct are in between (see layer_duct_key)."""
 
 
 class ConduitRouter:
@@ -57,7 +60,7 @@ class ConduitRouter:
 
     def __init__(self, model_block: "ModelBlock") -> None:
         self.model_block = model_block
-        self.grid = DuctGrid(model_block.top_duct, model_block.timeline_block)
+        self.grid = DuctGrid(model_block.timeline_block)
         """Grid of ducts that the conduits are routed over."""
 
         self.routes: list[ConduitRoute] = []
@@ -86,25 +89,15 @@ class ConduitRouter:
             self.routes.append(ConduitRoute(conduit, group, steps))
 
         # The order of the lanes in a horizontal duct depends on the vertical ducts
-        # below it, and that of a vertical duct on the subtimeline ducts of its
-        # neighbouring components (see Attachment.via). So assign lanes from the
-        # deepest timelines up, and for each timeline first in its vertical ducts,
-        # then in its top duct.
-        # Horizontal ducts at the same depth are assigned from left to right, so a
-        # group crossing a vertical duct from one horizontal duct into the next can
-        # prefer the lane it has in the first.
+        # below it, and that of a vertical duct on the horizontal ducts that it
+        # crosses (see Attachment.via). So assign lanes from the deepest layer up, and
+        # in each layer first in its vertical ducts, then in its horizontal duct.
         ducts = {step.duct for route in self.routes for step in route.steps}
         self.ducts = sorted(ducts, key=self._assignment_order)
         """All ducts that conduits go through."""
-        neighbours = self._neighbouring_horizontal_ducts()
         for duct in self.ducts:
-            preferred = {
-                group: other.lane_of(group).index
-                for group, other in neighbours.get(duct, [])
-                if other.lanes
-            }
             pinned = self._model_port_lanes() if duct is self._root_top_duct else []
-            LaneAssigner(duct, preferred, pinned).assign()
+            LaneAssigner(duct, pinned).assign()
         self._align_ports()
 
     @property
@@ -130,23 +123,6 @@ class ConduitRouter:
         vertical ducts before horizontal ducts, then from left to right."""
         return -self.grid.depth(duct), duct.horizontal, self.grid.order(duct)
 
-    def _neighbouring_horizontal_ducts(
-        self,
-    ) -> dict[Duct, list[tuple[ConduitGroup, Duct]]]:
-        """Per horizontal duct: the groups that cross a vertical duct into another
-        horizontal duct at the same depth, and that other horizontal duct."""
-        neighbours: dict[Duct, list[tuple[ConduitGroup, Duct]]] = {}
-        for route in self.routes:
-            for a, _, c in zip(route.steps, route.steps[1:], route.steps[2:]):
-                if (
-                    a.duct.horizontal
-                    and c.duct.horizontal
-                    and self.grid.depth(a.duct) == self.grid.depth(c.duct)
-                ):
-                    neighbours.setdefault(a.duct, []).append((route.group, c.duct))
-                    neighbours.setdefault(c.duct, []).append((route.group, a.duct))
-        return neighbours
-
     def _port(self, conduit: Conduit, sending: bool) -> PortBlock | None:
         """The sending or receiving port of a conduit, None for a model port."""
         if sending:
@@ -166,12 +142,11 @@ class ConduitRouter:
         if port is None:
             return self._model_port_ducts(conduit, sending)
 
-        component = port.component
         if port.operator in (Operator.F_INIT, Operator.O_F):
             return self._side_port_ducts(port)
 
-        # O_I and S ports connect to the subtimeline duct below the component, or
-        # straight to the first (O_I) or last (S) vertical duct of their subtimeline
+        # O_I and S ports connect to the top duct of their subtimeline, or straight to
+        # the first (O_I) or last (S) vertical duct of their subtimeline
         assert isinstance(port.group, HorizontalPortGroup)
         subtimeline = port.group.subtimeline
         if port.operator is Operator.O_I:
@@ -182,7 +157,7 @@ class ConduitRouter:
             key = self.grid.key(vertical_duct) - 1
         return [
             (vertical_duct, Attachment(VERTICAL_DUCT_TOP, None)),
-            (component.subtimeline_duct, Attachment(key, "up")),
+            (subtimeline.top_duct, Attachment(key, "up")),
         ]
 
     def _side_port_ducts(self, port: PortBlock) -> list[tuple[Duct, Attachment]]:
@@ -235,18 +210,19 @@ class ConduitRouter:
         end = self.grid.root_ends[0 if operator is Operator.F_INIT else 1]
         return [(self._root_top_duct, Attachment(end, None))]
 
-    def _allowed(self, duct: Duct, conduit: Conduit) -> bool:
-        """Whether a conduit may use a duct.
+    def _allowed(
+        self, duct: Duct, entry: Attachment, exit: Attachment, conduit: Conduit
+    ) -> bool:
+        """Whether a conduit may go through a duct from `entry` to `exit`.
 
-        The subtimeline duct below a component is only used by conduits from or to
-        that component or a component below it, other conduits go over the component.
+        Below a component, a horizontal duct is only used by conduits from or to that
+        component or a component below it, other conduits go over the component. The
+        other regions of the duct are closed for now (see DuctGrid.regions).
         """
-        below = self.grid.components_below(duct)
-        if below is None:
-            return True
-        return (
+        return all(
             conduit.sending_component() in below
             or conduit.receiving_component() in below
+            for below in self.grid.passes_under(duct, entry.key, exit.key)
         )
 
     @staticmethod
@@ -261,14 +237,16 @@ class ConduitRouter:
         targets: dict[Duct, Attachment],
     ) -> list[Step]:
         """Find the path with the fewest bends (then the shortest horizontally) from
-        one of the `starts` to one of the `targets` (Dijkstra's algorithm)."""
+        one of the `starts` to one of the `targets` (Dijkstra's algorithm).
+
+        A path goes through each duct at most once, as its group has one lane per duct.
+        """
         counter = itertools.count()  # Tie breaker, so ducts are never compared
         # Heap items: (bends, travel, counter, duct, entry, previous). previous is
         # (previous item, exit from its duct). duct is None for a complete path.
         heap: list = []
         for duct, entry in starts:
-            if self._allowed(duct, conduit):
-                heapq.heappush(heap, (1, 0, next(counter), duct, entry, None))
+            heapq.heappush(heap, (1, 0, next(counter), duct, entry, None))
         done: set[tuple[Duct, Attachment]] = set()
         while heap:
             item = heapq.heappop(heap)
@@ -278,14 +256,16 @@ class ConduitRouter:
             if (duct, entry) in done:
                 continue
             done.add((duct, entry))
-            if duct in targets:
+            if duct in targets and self._allowed(duct, entry, targets[duct], conduit):
                 exit = targets[duct]
                 travel_end = travel + self._travel(duct, entry, exit)
                 heapq.heappush(
                     heap, (bends, travel_end, next(counter), None, None, (item, exit))
                 )
             for exit, neighbour, neighbour_entry in self.grid.links(duct):
-                if self._allowed(neighbour, conduit):
+                if self._allowed(duct, entry, exit, conduit) and not self._on_path(
+                    item, neighbour
+                ):
                     heapq.heappush(
                         heap,
                         (
@@ -300,7 +280,16 @@ class ConduitRouter:
         raise RuntimeError(f"Could not find a route for conduit {conduit}")
 
     @staticmethod
-    def _unwind(item: tuple) -> list[Step]:
+    def _on_path(item: tuple, duct: Duct) -> bool:
+        """Whether the path of a heap item of _find_path goes through `duct`."""
+        while True:
+            if item[3] is duct:
+                return True
+            if item[5] is None:
+                return False
+            item = item[5][0]
+
+    def _unwind(self, item: tuple) -> list[Step]:
         """Get the steps of a complete path found by _find_path."""
         steps = []
         previous = item[5]
@@ -308,7 +297,40 @@ class ConduitRouter:
             item, exit = previous
             steps.append(Step(item[3], item[4], exit))
             previous = item[5]
-        return steps[::-1]
+        steps.reverse()
+        self._set_junction_sides(steps)
+        return steps
+
+    @classmethod
+    def _set_junction_sides(cls, steps: list[Step]) -> None:
+        """Set the sides of the attachments where a path goes from one duct into the
+        next (always from a horizontal into a vertical duct, or the other way around).
+
+        In the horizontal duct, the path leaves its lane up or down, depending on the
+        direction it goes on in the vertical duct. In the vertical duct, it leaves its
+        lane to the left or right, depending on where it comes from or goes to in the
+        horizontal duct. Except at the top end of the vertical duct: there it continues
+        out of the end of its lane, and the lanes of the horizontal duct follow those
+        of the vertical duct (see DuctGrid._link).
+        """
+        for first, second in itertools.pairwise(steps):
+            exit, entry = first.exit, second.entry
+            first.exit = cls._turn(exit, entry, second.exit, second.duct)
+            second.entry = cls._turn(entry, exit, first.entry, first.duct)
+
+    @staticmethod
+    def _turn(
+        attachment: Attachment, point: Attachment, other: Attachment, duct: Duct
+    ) -> Attachment:
+        """`attachment` with the side towards `other` from `point` in the next (or
+        previous) duct `duct`."""
+        if attachment.key == VERTICAL_DUCT_TOP:
+            return attachment
+        if duct.horizontal:
+            side: Side = "left" if other.key < point.key else "right"
+        else:
+            side = "up" if other.key < point.key else "down"
+        return replace(attachment, side=side)
 
     def _align_ports(self) -> None:
         """Put O_I and S ports above the lane of the vertical duct that they connect
@@ -357,24 +379,16 @@ class LaneAssigner:
     pass through it (step 4 in the module docs)."""
 
     def __init__(
-        self,
-        duct: Duct,
-        preferred: dict[ConduitGroup, int] | None = None,
-        pinned: list[tuple[ConduitGroup, int]] | None = None,
+        self, duct: Duct, pinned: list[tuple[ConduitGroup, int]] | None = None
     ) -> None:
         """Create a lane assigner for `duct`.
 
         Args:
             duct: Duct to assign the lanes of.
-            preferred: Preferred lane index per group, for groups that continue in
-                another duct at the same height: they go straight if their index is the
-                same.
             pinned: (group, lane index) for groups whose lane is fixed, in order of
                 priority.
         """
         self.duct = duct
-        self._preferred = preferred or {}
-        """Preferred lane index per group, see assign."""
         self._pinned = pinned or []
         """Groups whose lane is fixed, see assign."""
         self._spans: dict[ConduitGroup, tuple[tuple[int, int], tuple[int, int]]] = {}
@@ -388,13 +402,9 @@ class LaneAssigner:
         Pinned groups come first, each in the lane with its index, or the first lane
         after it that it doesn't overlap with other pinned groups in. For the other
         groups, first each group gets its own lane. These are ordered to minimise
-        crossings, then the distance of groups to their preferred lane index, and then
-        the length of the conduits leaving the lanes sideways. Then groups move into the
-        free parts of other lanes, including the pinned ones, as long as that doesn't
-        add crossings (see _merge).
-
-        Finally, empty lanes are added at the start if that moves groups to their
-        preferred lane.
+        crossings, and then the length of the conduits leaving the lanes sideways. Then
+        groups move into the free parts of other lanes, including the pinned ones, as
+        long as that doesn't add crossings (see _merge).
         """
         pinned_lanes: list[list[ConduitGroup]] = []
         for group, index in self._pinned:
@@ -411,17 +421,6 @@ class LaneAssigner:
         others = sorted(set(self.duct.attachments) - pinned_groups, key=self._span)
         lanes = [[group] for group in self._order(others)]
         lanes = self._merge(pinned_lanes + lanes, len(pinned_lanes))
-        # Start with empty lanes (after the pinned ones) if all groups with a preferred
-        # lane are before it
-        shifts = [
-            self._preferred[group] - i
-            for i, lane in enumerate(lanes)
-            for group in lane
-            if group in self._preferred
-        ]
-        if shifts and min(shifts) > 0:
-            n = len(pinned_lanes)
-            lanes = lanes[:n] + [[] for _ in range(min(shifts))] + lanes[n:]
         self.duct.set_lanes(lanes)
 
     def _key(self, group: ConduitGroup, attachment: Attachment) -> tuple[int, int]:
@@ -446,8 +445,8 @@ class LaneAssigner:
         """Move groups into other lanes where they fit, to use fewer lanes.
 
         The groups of a lane move into the first lane (from the start) that they don't
-        overlap with, if that doesn't add crossings or move groups away from their
-        preferred lane (see _merge_delta). The first `fixed` lanes stay where they are.
+        overlap with, if that doesn't add crossings (see _merge_delta). The first
+        `fixed` lanes stay where they are.
         """
         merged = True
         while merged:
@@ -456,7 +455,7 @@ class LaneAssigner:
                 for i in range(len(lanes)):
                     if i == j or self._overlap(lanes[i], lanes[j]):
                         continue
-                    if self._merge_delta(lanes, i, j) <= (0, 0):
+                    if self._merge_delta(lanes, i, j) <= 0:
                         lanes = [
                             lane + lanes[j] if k == i else lane
                             for k, lane in enumerate(lanes)
@@ -468,17 +467,13 @@ class LaneAssigner:
                     break
         return lanes
 
-    def _merge_delta(
-        self, lanes: list[list[ConduitGroup]], i: int, j: int
-    ) -> tuple[int, int]:
-        """Change in (crossings, misaligned) when the groups of lane j move into lane i.
+    def _merge_delta(self, lanes: list[list[ConduitGroup]], i: int, j: int) -> int:
+        """Change in crossings when the groups of lane j move into lane i.
 
         The total number of crossings is the sum of _pair_crossings over all pairs of
         groups in different lanes, so only the pairs with a moved group change: those
         with a group in lane i end up in the same lane (no crossings any more), and
-        those with a group in a lane between i and j swap order. The misalignment only
-        changes for the moved groups, and for the groups in the lanes after j, which
-        move up by one.
+        those with a group in a lane between i and j swap order.
         """
         pairs = self._pair_crossings
         crossings = 0
@@ -491,19 +486,7 @@ class LaneAssigner:
                         crossings += pairs[b, a] - pairs[a, b]
                     else:
                         crossings += pairs[a, b] - pairs[b, a]
-
-        def shift(group: ConduitGroup, old: int, new: int) -> int:
-            p = self._preferred.get(group)
-            return 0 if p is None else abs(new - p) - abs(old - p)
-
-        new_index = i if i < j else i - 1
-        misaligned = sum(shift(group, j, new_index) for group in lanes[j])
-        misaligned += sum(
-            shift(group, k, k - 1)
-            for k in range(j + 1, len(lanes))
-            for group in lanes[k]
-        )
-        return crossings, misaligned
+        return crossings
 
     def _overlap(self, first: list[ConduitGroup], second: list[ConduitGroup]) -> bool:
         """Whether any group of `first` overlaps with any group of `second`."""
@@ -554,20 +537,13 @@ class LaneAssigner:
         ]
         balance = [self._stub_balance(group) for group in groups]
 
-        preferred = [self._preferred.get(group) for group in groups]
-
-        def cost(order: tuple[int, ...] | list[int]) -> tuple[int, int, int]:
+        def cost(order: tuple[int, ...] | list[int]) -> tuple[int, int]:
             n_crossings = sum(
                 crossings[order[i]][order[j]] for i in range(n) for j in range(i + 1, n)
             )
-            misaligned = sum(
-                abs(i - preferred[k])
-                for i, k in enumerate(order)
-                if preferred[k] is not None
-            )
             # A lane at position i has i lanes before it, and n - 1 - i after it
             stubs = sum(-balance[k] * i for i, k in enumerate(order))
-            return n_crossings, misaligned, stubs
+            return n_crossings, stubs
 
         if n <= 6:
             best = min(itertools.permutations(range(n)), key=cost)
@@ -575,25 +551,16 @@ class LaneAssigner:
 
         # Too many lanes to try all orders: swap neighbours while that improves. A
         # swap only changes the cost of the two lanes involved.
-        def swap_delta(i: int, a: int, b: int) -> tuple[int, int, int]:
-            """Change in cost when a (at position i) and b (at i + 1) swap."""
-
-            def shift(k: int, old: int, new: int) -> int:
-                p = preferred[k]
-                return 0 if p is None else abs(new - p) - abs(old - p)
-
-            return (
-                crossings[b][a] - crossings[a][b],
-                shift(a, i, i + 1) + shift(b, i + 1, i),
-                balance[b] - balance[a],
-            )
+        def swap_delta(a: int, b: int) -> tuple[int, int]:
+            """Change in cost when a and b (in the next position) swap."""
+            return crossings[b][a] - crossings[a][b], balance[b] - balance[a]
 
         order = list(range(n))
         improved = True
         while improved:
             improved = False
             for i in range(n - 1):
-                if swap_delta(i, order[i], order[i + 1]) < (0, 0, 0):
+                if swap_delta(order[i], order[i + 1]) < (0, 0):
                     order[i], order[i + 1] = order[i + 1], order[i]
                     improved = True
         return [groups[k] for k in order]

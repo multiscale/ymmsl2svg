@@ -5,7 +5,7 @@ from ymmsl.v0_2 import Reference
 
 from ymmsl2svg.base import SvgBlock
 from ymmsl2svg.component_block import ComponentBlock
-from ymmsl2svg.conduit_ducts import HorizontalDuct, VerticalDuct
+from ymmsl2svg.conduit_ducts import VerticalDuct
 from ymmsl2svg.timeline_layer import TimelineLayer
 from ymmsl2svg.timeline_tree import TimelineTree
 
@@ -17,9 +17,7 @@ class TimelineBlock(SvgBlock):
     yMMSL timeline. Subtimelines are instantiated and layed out recursively.
     """
 
-    def __init__(
-        self, tree: TimelineTree, layer: TimelineLayer, top_duct: HorizontalDuct
-    ) -> None:
+    def __init__(self, tree: TimelineTree, layer: TimelineLayer) -> None:
         super().__init__()
 
         self.tree = tree
@@ -34,17 +32,16 @@ class TimelineBlock(SvgBlock):
         """Parent component of this timeline (set by ComponentBlock.add_subtimeline),
         None for the root timeline."""
 
-        self.top_duct = top_duct
-        """Horizontal duct above this timeline, shared with its sibling subtimelines
-        (owned by the parent component, or the model for the root timeline)."""
+        self.top_duct = layer.duct
+        """Horizontal duct above this timeline: that of its layer, shared with all
+        timelines in the layer."""
         self.vertical_ducts: list[VerticalDuct] = [
             VerticalDuct() for _ in range(len(tree.components) + 1)
         ]
         """Vertical ducts left and right of each component."""
 
         # Order of components is determined by TimelineTree. Each component gets the
-        # subtimelines that its O_I and S ports send/receive in. These share the
-        # subtimeline duct below the component, so they are created with the component.
+        # subtimelines that its O_I and S ports send/receive in.
         self.components: list[ComponentBlock] = []
         self.subtimelines: list[TimelineBlock] = []
         for i, component in enumerate(tree.components):
@@ -54,9 +51,7 @@ class TimelineBlock(SvgBlock):
             for subtree in tree.children.values():
                 ports = subtree.parent_ports.get(component)
                 if ports:
-                    subtimeline = TimelineBlock(
-                        subtree, layer.next_layer(), cblock.subtimeline_duct
-                    )
+                    subtimeline = TimelineBlock(subtree, layer.next_layer())
                     self.subtimelines.append(subtimeline)
                     cblock.add_subtimeline(subtimeline, ports)
             assert len(cblock.ports) == len(component.ports)
@@ -117,7 +112,7 @@ class TimelineBlock(SvgBlock):
         width = 0
         for item in self._iter_vertical_ducts_and_components():
             item.x = width
-            item.y = self.layer.top_duct_height
+            item.y = self.layer.duct.height
             if isinstance(item, ComponentBlock):
                 # Center the component rectangles in the timeline layer
                 item.y += (

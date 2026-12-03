@@ -1,5 +1,7 @@
 from typing import TYPE_CHECKING
 
+from ymmsl2svg.conduit_ducts import HorizontalDuct
+
 if TYPE_CHECKING:
     from ymmsl2svg.timeline_block import TimelineBlock
 
@@ -12,9 +14,10 @@ class TimelineLayer:
     def __init__(self) -> None:
         self._next_layer: TimelineLayer | None = None
         self.timeline_blocks: list[TimelineBlock] = []
+        self.duct = HorizontalDuct()
+        """Horizontal duct across the whole model at the top of this layer: the top duct
+        of all its timelines (see conduit_duct_grid)."""
 
-        self.top_duct_height: float = 0
-        """Height of the tallest top duct in this layer."""
         self.component_height: float = 0
         """Height of the tallest component rectangle in this layer."""
         self.port_group_height: float = 0
@@ -26,7 +29,7 @@ class TimelineLayer:
 
         The timelines in the next layer are placed directly below this height.
         """
-        return self.top_duct_height + self.component_height + self.port_group_height
+        return self.duct.height + self.component_height + self.port_group_height
 
     def next_layer(self) -> "TimelineLayer":
         """Get (and create as needed) the TimelineLayer below this one."""
@@ -43,10 +46,7 @@ class TimelineLayer:
         if self._next_layer is not None:
             self._next_layer.calc_layout()
 
-        self.top_duct_height = max(
-            (tlb.top_duct.minimum_height for tlb in self.timeline_blocks),
-            default=0,
-        )
+        self.duct.calc_layout()
         components = [c for tlb in self.timeline_blocks for c in tlb.components]
         self.component_height = max(
             (c.minimum_component_height for c in components), default=0
@@ -55,3 +55,12 @@ class TimelineLayer:
 
         for timeline_block in self.timeline_blocks:
             timeline_block.calc_layout()
+
+    def position_ducts(self, x: float, width: float) -> None:
+        """Position the duct of this layer and of the layers below it: from `x`, `width`
+        wide, at the top of the timelines of the layer. Must be called after the layout
+        of the model."""
+        self.duct.x, self.duct.width = x, width
+        self.duct.y = self.timeline_blocks[0].y
+        if self._next_layer is not None:
+            self._next_layer.position_ducts(x, width)

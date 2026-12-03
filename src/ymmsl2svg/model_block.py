@@ -6,7 +6,6 @@ import svg
 from ymmsl.v0_2 import Conduit, Identifier, Model, Operator, Port
 
 from ymmsl2svg.base import SvgBlock
-from ymmsl2svg.conduit_ducts import HorizontalDuct
 from ymmsl2svg.conduit_router import ConduitRouter
 from ymmsl2svg.settings import settings
 from ymmsl2svg.timeline_block import TimelineBlock
@@ -41,10 +40,8 @@ class ModelBlock(SvgBlock):
 
         # Create graph components
         self.timeline_layer = TimelineLayer()
-        self.top_duct = HorizontalDuct()
-        self.timeline_block = TimelineBlock(
-            self.timeline_tree, self.timeline_layer, self.top_duct
-        )
+        self.top_duct = self.timeline_layer.duct
+        self.timeline_block = TimelineBlock(self.timeline_tree, self.timeline_layer)
 
         # Route conduits
         self.components = self.timeline_block.map_components()
@@ -178,10 +175,8 @@ class ModelBlock(SvgBlock):
         self.timeline_layer.calc_layout()
         self.width = self.timeline_block.width + 4 * pm
         self.timeline_block.translate(2 * pm, 2 * pm)
+        self.timeline_layer.position_ducts(2 * pm, self.timeline_block.width)
         duct = self.top_duct
-        duct.x, duct.y = 2 * pm, 2 * pm
-        duct.width = self.timeline_block.width
-        duct.height = self.timeline_layer.top_duct_height
         # Disconnected model ports are stacked below the lanes of the top duct
         disconnected = max(
             sum(not self.conduits_per_port[port.name] for port in ports)
