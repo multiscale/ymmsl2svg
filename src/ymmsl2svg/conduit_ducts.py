@@ -46,6 +46,12 @@ class Lanes:
             lane.pos = offset + i * spacing
         return len(self) * spacing
 
+    def translate(self, distance: float) -> None:
+        """Move all lanes in this bundle by `distance`."""
+        for lane in self:
+            assert lane.pos is not None
+            lane.pos += distance
+
     def __iter__(self) -> Iterator[Lane]:
         """Get an iterator over the Lanes in this bundle."""
         if self._reversed:
@@ -75,38 +81,11 @@ class VirtualPortPoint:
     @property
     def position(self) -> tuple[float, float]:
         """(x, y) coordinate of this point."""
-        return (0 if self.left else self.tcd.width, self.tcd.virtual_port_y(self.index))
+        x = self.tcd.x + (0 if self.left else self.tcd.width)
+        return (x, self.tcd.y + self.tcd.virtual_port_y(self.index))
 
 
-@dataclass
-class VirtualPortPointInDuct:
-    """Point corresponding to a virtual port of a TopConduitDuct, but from a Duct
-    perspective."""
-
-    tcd: "TopConduitDuct"
-    """TopConduitDuct that the virtual port belongs to."""
-    index: int
-    """Index, 0 = top-most virtual port."""
-    left: bool
-    """Whether this is a virtual port on the left or on the right of the duct."""
-
-    frame: "TimelineBlock | None" = None
-    """Sibling subtimeline to give the position relative to, for a route drawn
-    inside that sibling (see TopConduitDuct._sibling_point_for). None gives the
-    position relative to the timeline containing the subtimeline."""
-
-    @property
-    def position(self) -> tuple[float, float]:
-        """(x, y) coordinate of this point."""
-        tlblock = self.tcd.tlblock
-        x = tlblock.x + (tlblock.width if self.left else 0)
-        y = tlblock.y + self.tcd.virtual_port_y(self.index)
-        if self.frame is not None:
-            x, y = x - self.frame.x, y - self.frame.y
-        return (x, y)
-
-
-Point = VirtualPortPoint | VirtualPortPointInDuct | PortBlock
+Point = VirtualPortPoint | PortBlock
 """Start / end point of a ConduitRoute."""
 
 
@@ -190,7 +169,8 @@ class TopConduitDuct(SvgBlock):
 
     @staticmethod
     def virtual_port_y(index: int) -> float:
-        """y-coordinate of the virtual port with this index, in this duct's frame."""
+        """y-coordinate of the virtual port with this index, relative to the top of
+        this duct."""
         # N.B. using port_margin here to align with F_INIT / O_F Model ports
         return (index + 0.5) * settings.port_margin
 
@@ -240,8 +220,8 @@ class TopConduitDuct(SvgBlock):
         (of the same parent component) on the right.
 
         Conduits pass through every sibling to the right on their way out. Returns
-        the Point (relative to this timeline) of the virtual port on that sibling,
-        or None if there is no sibling to our right.
+        the Point of the virtual port on that sibling, or None if there is no
+        sibling to our right.
         """
         if self.tlblock.parent is None:
             return None
@@ -251,7 +231,7 @@ class TopConduitDuct(SvgBlock):
             return None
         tcd = siblings[idx + 1].top_conduit_duct
         vidx = tcd.add_virtual_port(conduit, left=True)
-        return VirtualPortPointInDuct(tcd, vidx, left=False, frame=self.tlblock)
+        return VirtualPortPoint(tcd, vidx, left=True)
 
     def _exit_point_for(self, conduit: Conduit) -> Point:
         """Get the Point where `conduit`, which has no destination in this timeline,
@@ -385,10 +365,16 @@ class TopConduitDuct(SvgBlock):
     def calc_layout(self) -> None:
         """Calculate layout of this component"""
         # N.B. Need to ensure that this fits within the minimum_height calculated below
-        offset = settings.conduit_margin / 2
+        offset = self.y + settings.conduit_margin / 2
         offset += self._hlanes_for_s.set_pos(offset, settings.conduit_margin)
         offset += self._hlanes_for_oi.set_pos(offset, settings.conduit_margin)
         self._hlanes.set_pos(offset, settings.conduit_margin)
+
+    def translate(self, dx: float, dy: float) -> None:
+        """Move this duct and its (horizontal) lanes."""
+        super().translate(dx, dy)
+        for lanes in (self._hlanes_for_s, self._hlanes_for_oi, self._hlanes):
+            lanes.translate(dy)
 
     @property
     def minimum_height(self) -> float:
@@ -474,7 +460,7 @@ class ConduitDuct(SvgBlock):
             connector = connector.tlblock.parent.subtimelines[0].top_conduit_duct
             # Create new virtual port, if needed, and add conduit to it:
             idx = connector.add_virtual_port(conduit, left=True)
-            return VirtualPortPointInDuct(connector, idx, left=False)
+            return VirtualPortPoint(connector, idx, left=True)
 
     def get_conduits(self) -> Iterator[tuple[Point, Conduit]]:
         """Iterator over all conduits that enter this conduit duct from left_connectors.
@@ -491,7 +477,7 @@ class ConduitDuct(SvgBlock):
                 left_connector.route_conduits()
                 # Loop over conduits coming in from the child timeline:
                 for idx, conduits in enumerate(left_connector.right_vports.values()):
-                    origin = VirtualPortPointInDuct(left_connector, idx, left=True)
+                    origin = VirtualPortPoint(left_connector, idx, left=False)
                     for conduit in conduits:
                         yield origin, conduit
 
@@ -508,3 +494,9 @@ class ConduitDuct(SvgBlock):
         width += self.vlanes_transfer.set_pos(offset + width, lane_width)
         width += self.vlanes_in.set_pos(offset + width, lane_width)
         self.width = width
+
+    def translate(self, dx: float, dy: float) -> None:
+        """Move this duct and its (vertical) lanes."""
+        super().translate(dx, dy)
+        for lanes in (self.vlanes_out, self.vlanes_transfer, self.vlanes_in):
+            lanes.translate(dx)
