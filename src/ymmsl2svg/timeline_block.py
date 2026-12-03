@@ -111,26 +111,25 @@ class TimelineBlock(SvgBlock):
     def calc_layout(self) -> None:
         """Calculate the size and layout of the timeline block and its contents.
 
-        The contents are laid out around self.x and self.y. The parent component then
-        moves the timeline to its place (see ComponentBlock._calc_subtimeline_layout).
+        The timeline is laid out with its top-left corner at (0, 0). The parent then
+        moves it to its place (see ComponentBlock._calc_subtimeline_layout).
         """
-        self.top_conduit_duct.x, self.top_conduit_duct.y = self.x, self.y
         self.top_conduit_duct.calc_layout()
         self.top_conduit_duct.height = self.layer.conduitduct_height
 
-        x = self.x
+        width = 0
         for item in self._iter_cd_and_components():
-            item.x = x
-            item.y = self.y + self.top_conduit_duct.height
+            item.x = width
+            item.y = self.top_conduit_duct.height
             if isinstance(item, ComponentBlock):
                 # Center the component rectangles in the timeline layer
                 item.y += (
                     self.layer.component_height - item.minimum_component_height
                 ) // 2
             item.calc_layout()
-            x += item.width
+            width += item.width
 
-        self.width = x - self.x
+        self.width = width
         self.top_conduit_duct.width = self.width
         self.height = self.layer.height + max(
             (tl.height for tl in self.subtimelines), default=0

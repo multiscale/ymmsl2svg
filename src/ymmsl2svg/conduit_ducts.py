@@ -365,7 +365,7 @@ class TopConduitDuct(SvgBlock):
     def calc_layout(self) -> None:
         """Calculate layout of this component"""
         # N.B. Need to ensure that this fits within the minimum_height calculated below
-        offset = self.y + settings.conduit_margin / 2
+        offset = settings.conduit_margin / 2
         offset += self._hlanes_for_s.set_pos(offset, settings.conduit_margin)
         offset += self._hlanes_for_oi.set_pos(offset, settings.conduit_margin)
         self._hlanes.set_pos(offset, settings.conduit_margin)

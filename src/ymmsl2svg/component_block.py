@@ -162,7 +162,7 @@ class ComponentBlock(SvgBlock):
             # The subtimeline is aligned with its timeline layer, so it may be lower
             # than the bottom of the port group: the conduits then extend up to the
             # ports.
-            subtl.translate(x - subtl.x, self.layer.height - subtl.y)
+            subtl.translate(x, self.layer.height)
             group.x, group.y, group.width = x, top, subtl.width
             group.calc_layout()
             x += subtl.width

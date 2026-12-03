@@ -168,10 +168,11 @@ class ModelBlock(SvgBlock):
     def calc_layout(self) -> None:
         """Calculate layout of all internal components"""
         self.timeline_layer.calc_layout()
-        pm = settings.port_margin
-        self.width = self.timeline_block.width + 4 * pm
-        self.height = self.timeline_block.height + 4 * pm
-        self.timeline_block.translate(2 * pm, 2 * pm)
+        self.width = self.timeline_block.width + 4 * settings.port_margin
+        self.height = self.timeline_block.height + 4 * settings.port_margin
+        self.timeline_block.translate(
+            2 * settings.port_margin, 2 * settings.port_margin
+        )
 
     def to_svg(self) -> svg.G:
         pm = settings.port_margin
