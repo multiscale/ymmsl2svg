@@ -61,7 +61,6 @@ class ConduitRouter:
         """Grid of ducts that the conduits are routed over."""
 
         self.routes: list[ConduitRoute] = []
-        groups: dict[Reference, ConduitGroup] = {}
         self._model_port_groups: dict[Reference, ConduitGroup] = {}
         """Group of the conduits of each connected model port."""
         for conduit in model_block.model.conduits:
@@ -69,7 +68,7 @@ class ConduitRouter:
             targets = dict(self._ends(conduit, sending=False))
             if not starts or not targets:
                 continue  # Model S or O_I port, not supported
-            group = groups.setdefault(conduit.sender, ConduitGroup(conduit.sender))
+            group = conduit.sender
             for sending in (True, False):
                 if self._port(conduit, sending) is None:
                     name = (
@@ -541,7 +540,7 @@ class LaneAssigner:
         """Order of groups (each on its own lane) with the lowest cost, see assign."""
         n = len(groups)
         crossings = [
-            [self._pair_crossings[a, b] if a is not b else 0 for b in groups]
+            [self._pair_crossings[a, b] if a != b else 0 for b in groups]
             for a in groups
         ]
         balance = [self._stub_balance(group) for group in groups]

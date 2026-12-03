@@ -33,17 +33,13 @@ Side = Literal["left", "right", "up", "down"]
 """Direction in which a conduit leaves a lane, perpendicular to the lane."""
 
 
-class ConduitGroup:
-    """Conduits with the same sender: usually one conduit, or several for a multicast
-    in yMMSL.
+ConduitGroup = Reference
+"""Sending port (component name + port name) of a group of conduits: usually one
+conduit, or several for a multicast in yMMSL.
 
-    A group is drawn as one (branching) line, so it gets one lane in each duct it goes
-    through. Routes refer to their group, the group itself only knows its sender.
-    """
-
-    def __init__(self, sender: Reference) -> None:
-        self.sender = sender
-        """Sending port of the conduits."""
+A group is drawn as one (branching) line, so it gets one lane in each duct it goes
+through.
+"""
 
 
 @dataclass(frozen=True)
