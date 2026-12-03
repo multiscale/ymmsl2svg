@@ -38,7 +38,7 @@ class TimelineBlock(SvgBlock):
         """Horizontal duct above this timeline, shared with its sibling subtimelines
         (owned by the parent component, or the model for the root timeline)."""
         self.vertical_ducts: list[VerticalDuct] = [
-            VerticalDuct(self) for _ in range(len(tree.components) + 1)
+            VerticalDuct() for _ in range(len(tree.components) + 1)
         ]
         """Vertical ducts left and right of each component."""
 
@@ -133,12 +133,6 @@ class TimelineBlock(SvgBlock):
         # The vertical ducts run from the top duct of this timeline down to its bottom
         for duct in self.vertical_ducts:
             duct.height = self.height - duct.y
-
-    @property
-    def origin(self) -> tuple[float, float]:
-        """Origin of the frame of this timeline, in the frame of the model: (0, 0), as
-        all coordinates are absolute after the layout (see SvgBlock)."""
-        return (0, 0)
 
     def to_svg(self) -> svg.G:
         """Build the SVG representing this timeline."""

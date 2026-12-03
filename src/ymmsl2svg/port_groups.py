@@ -63,12 +63,6 @@ class PortBlock:
         """(x, y) position of the port."""
         return (self.x, self.y)
 
-    @property
-    def absolute_position(self) -> tuple[float, float]:
-        """(x, y) position of the port, in the frame of the model."""
-        x, y = self.group.frame.origin
-        return (x + self.x, y + self.y)
-
     def add_conduit(self, conduit: Conduit) -> None:
         """Register a conduit connected to this port."""
         self.conduits.append(conduit)
@@ -96,11 +90,6 @@ class VerticalPortGroup(SvgBlock):
         """Operator of the ports: F_INIT (left side) or O_F (right side)."""
         self._ports: list[PortBlock] = []
         """Ports, from top to bottom."""
-
-    @property
-    def frame(self) -> "TimelineBlock":
-        """Timeline whose frame the ports are positioned in."""
-        return self.component.timeline
 
     def add_port(self, port: Port) -> PortBlock:
         """Add a port to this group and return its PortBlock."""
@@ -185,11 +174,6 @@ class HorizontalPortGroup(SvgBlock):
         """S ports, from left to right."""
 
     @property
-    def frame(self) -> "TimelineBlock":
-        """Timeline whose frame the ports are positioned in."""
-        return self.subtimeline
-
-    @property
     def name(self) -> Reference:
         """Name of the component that these ports belong to."""
         return self.component.component.name
@@ -247,13 +231,13 @@ class HorizontalPortGroup(SvgBlock):
         s_x = last.x - settings.lane_margin / 2
         for port in self.o_i_ports:
             if port.lane is not None:
-                port.x = port.lane.local_pos
+                port.x = port.lane.pos
             else:
                 port.x, o_i_x = o_i_x, o_i_x + settings.lane_margin
             port.y = port_y
         for port in reversed(self.s_ports):
             if port.lane is not None:
-                port.x = port.lane.local_pos
+                port.x = port.lane.pos
             else:
                 port.x, s_x = s_x, s_x - settings.lane_margin
             port.y = port_y

@@ -18,16 +18,13 @@ conduit_duct_grid.
 """
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 import svg
 from ymmsl.v0_2 import Conduit, Reference
 
 from ymmsl2svg.base import SvgBlock
 from ymmsl2svg.settings import settings
-
-if TYPE_CHECKING:
-    from ymmsl2svg.timeline_block import TimelineBlock
 
 Side = Literal["left", "right", "up", "down"]
 """Direction in which a conduit leaves a lane, perpendicular to the lane."""
@@ -86,16 +83,10 @@ class Lane:
         return (self.index + 0.5) * settings.lane_margin
 
     @property
-    def local_pos(self) -> float:
-        """x (VerticalDuct) or y (HorizontalDuct) coordinate in the duct's frame."""
+    def pos(self) -> float:
+        """x (VerticalDuct) or y (HorizontalDuct) coordinate of this lane."""
         start = self.duct.y if self.duct.horizontal else self.duct.x
         return start + self.offset
-
-    @property
-    def pos(self) -> float:
-        """x (VerticalDuct) or y (HorizontalDuct) coordinate in the model's frame."""
-        x, y = self.duct.frame_origin
-        return self.local_pos + (y if self.duct.horizontal else x)
 
 
 class Duct(SvgBlock):
@@ -115,20 +106,13 @@ class Duct(SvgBlock):
     """Side of the last lane: right for a VerticalDuct, down for a HorizontalDuct. A
     group leaving its lane to this side crosses all lanes with a higher index."""
 
-    def __init__(self, frame: "TimelineBlock | None") -> None:
+    def __init__(self) -> None:
         super().__init__()
-        self.frame = frame
-        """Timeline whose frame self.x and self.y are in, None for the model's frame."""
         self.lanes: list[Lane] = []
         """Lanes, from lane 0 on (see set_lanes)."""
         self.attachments: dict[ConduitGroup, list[Attachment]] = {}
         """Where each conduit group enters and leaves this duct (see attach)."""
         self._lane_of: dict[ConduitGroup, Lane] = {}
-
-    @property
-    def frame_origin(self) -> tuple[float, float]:
-        """Position of the frame of this duct, in the frame of the model."""
-        return self.frame.origin if self.frame is not None else (0, 0)
 
     @property
     def size(self) -> float:
@@ -154,16 +138,12 @@ class VerticalDuct(Duct):
     """Duct between two components of a timeline, with vertical lanes.
 
     A timeline with N components has N + 1 of these (TimelineBlock.vertical_ducts):
-    each component sits between its left_duct and its right_duct. Its x and y are in
-    the frame of its timeline.
+    each component sits between its left_duct and its right_duct.
     """
 
     horizontal = False
     before = "left"
     after = "right"
-
-    def __init__(self, timeline: "TimelineBlock") -> None:
-        super().__init__(timeline)
 
     def calc_layout(self) -> None:
         """Set the width of this duct, self.x must be set by the TimelineBlock.
@@ -178,8 +158,7 @@ class HorizontalDuct(Duct):
 
     It is the top_duct of the timeline below it, and the subtimeline_duct of the
     component above it: the subtimelines of one component share a single
-    HorizontalDuct. Its x and y are in the frame of the timeline of that component.
-    The root top duct (ModelBlock.top_duct) is in the frame of the model.
+    HorizontalDuct. The root top duct is ModelBlock.top_duct.
     """
 
     horizontal = True

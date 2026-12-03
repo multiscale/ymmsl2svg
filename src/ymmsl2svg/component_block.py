@@ -43,7 +43,7 @@ class ComponentBlock(SvgBlock):
         # Vertical ducts for conduits to the left/right of this component
         self.left_duct = left_duct
         self.right_duct = right_duct
-        self.subtimeline_duct = HorizontalDuct(timeline)
+        self.subtimeline_duct = HorizontalDuct()
         """Horizontal duct below this component, above its subtimelines."""
 
         # Ports

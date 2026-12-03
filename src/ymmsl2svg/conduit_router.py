@@ -327,7 +327,7 @@ class ConduitRouter:
         """Position of the sending or receiving port of a route."""
         port = self._port(route.conduit, sending)
         if port is not None:
-            return port.absolute_position
+            return port.position
         conduit = route.conduit
         name = conduit.sending_port() if sending else conduit.receiving_port()
         return self.model_port_position(name)
@@ -342,7 +342,7 @@ class ConduitRouter:
         return (pm if f_init else self.model_block.width - pm), y
 
     def to_svg(self) -> svg.G:
-        """Draw all conduits, in the frame of the model."""
+        """Draw all conduits."""
         return svg.G(
             class_=["conduits"],
             elements=[

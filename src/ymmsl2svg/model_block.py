@@ -41,7 +41,7 @@ class ModelBlock(SvgBlock):
 
         # Create graph components
         self.timeline_layer = TimelineLayer()
-        self.top_duct = HorizontalDuct(None)
+        self.top_duct = HorizontalDuct()
         self.timeline_block = TimelineBlock(
             self.timeline_tree, self.timeline_layer, self.top_duct
         )
