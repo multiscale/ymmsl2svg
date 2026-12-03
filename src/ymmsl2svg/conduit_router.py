@@ -7,7 +7,7 @@ step 7:
 2. Grouping: conduits with the same sender form one ConduitGroup, drawn as one
    (branching) line, so it gets one lane per duct.
 3. Path: for each conduit, find the route over the grid with the fewest bends, from a
-   duct next to its sending port to a duct next to its receiving port (_ends,
+   duct next to its sending port to a duct next to its receiving port (_port_ducts,
    _find_path). A subtimeline duct is only used by conduits to or from its component
    or a component below it (_allowed). The result is a ConduitRoute: one Step per
    duct, which records where the conduit enters and leaves that duct (Attachment).
@@ -46,9 +46,9 @@ from ymmsl2svg.settings import settings
 if TYPE_CHECKING:
     from ymmsl2svg.model_block import ModelBlock
 
-VERTICAL_DUCT_LEVEL = 2e6
+VERTICAL_DUCT_LEVEL = 2 * 10**6
 """Difference between the attachment keys in a vertical duct of the ports of components
-one timeline level apart (see _side_port_ends)."""
+one timeline level apart (see _side_port_ducts)."""
 
 
 class ConduitRouter:
@@ -63,9 +63,13 @@ class ConduitRouter:
         self.routes: list[ConduitRoute] = []
         self._model_port_groups: dict[Reference, ConduitGroup] = {}
         """Group of the conduits of each connected model port."""
+
+        # Find the route of each conduit through the ducts (steps 2-3), and register
+        # where its group enters and leaves each duct. Lanes are assigned below, once
+        # all groups passing through a duct are known.
         for conduit in model_block.model.conduits:
-            starts = self._ends(conduit, sending=True)
-            targets = dict(self._ends(conduit, sending=False))
+            starts = self._port_ducts(conduit, sending=True)
+            targets = dict(self._port_ducts(conduit, sending=False))
             if not starts or not targets:
                 continue  # Model S or O_I port, not supported
             group = conduit.sender
@@ -110,7 +114,7 @@ class ConduitRouter:
     def _model_port_lanes(self) -> list[tuple[ConduitGroup, int]]:
         """Lanes of the root top duct to pin the groups of the model ports to: the k-th
         F_INIT and the k-th O_F port of the model prefer lane k (see
-        _model_port_ends)."""
+        _model_port_ducts)."""
         model_block = self.model_block
         pinned = []
         for ports in (model_block.f_init_ports, model_block.o_f_ports):
@@ -153,15 +157,18 @@ class ConduitRouter:
             return None
         return self.model_block.components[component].ports[port]
 
-    def _ends(self, conduit: Conduit, sending: bool) -> list[tuple[Duct, Attachment]]:
-        """Ducts (and the attachment in it) that a conduit can start or end in."""
+    def _port_ducts(
+        self, conduit: Conduit, sending: bool
+    ) -> list[tuple[Duct, Attachment]]:
+        """Ducts (and the attachment in each) that the sending or receiving port of a
+        conduit connects to."""
         port = self._port(conduit, sending)
         if port is None:
-            return self._model_port_ends(conduit, sending)
+            return self._model_port_ducts(conduit, sending)
 
         component = port.component
         if port.operator in (Operator.F_INIT, Operator.O_F):
-            return self._side_port_ends(port)
+            return self._side_port_ducts(port)
 
         # O_I and S ports connect to the subtimeline duct below the component, or
         # straight to the first (O_I) or last (S) vertical duct of their subtimeline
@@ -169,16 +176,16 @@ class ConduitRouter:
         subtimeline = port.group.subtimeline
         if port.operator is Operator.O_I:
             vertical_duct = subtimeline.vertical_ducts[0]
-            key = self.grid.order(vertical_duct) + 0.5
+            key = self.grid.key(vertical_duct) + 1
         else:
             vertical_duct = subtimeline.vertical_ducts[-1]
-            key = self.grid.order(vertical_duct) - 0.5
+            key = self.grid.key(vertical_duct) - 1
         return [
             (vertical_duct, Attachment(VERTICAL_DUCT_TOP, None)),
             (component.subtimeline_duct, Attachment(key, "up")),
         ]
 
-    def _side_port_ends(self, port: PortBlock) -> list[tuple[Duct, Attachment]]:
+    def _side_port_ducts(self, port: PortBlock) -> list[tuple[Duct, Attachment]]:
         """Vertical ducts that an F_INIT or O_F port connects to.
 
         That is the vertical duct next to the port. If the component is the first
@@ -191,7 +198,8 @@ class ConduitRouter:
         f_init = port.operator is Operator.F_INIT
         side: Side = "right" if f_init else "left"
         ports = port.group.ports(port.operator)
-        key = ports.index(port) - (len(ports) - 1) / 2
+        # Centred around 0, in steps of 2 so the keys are integers
+        key = 2 * ports.index(port) - (len(ports) - 1)
         component = port.component
         ends: list[tuple[Duct, Attachment]] = []
         while True:
@@ -210,7 +218,7 @@ class ConduitRouter:
             component = parent
             key += VERTICAL_DUCT_LEVEL
 
-    def _model_port_ends(
+    def _model_port_ducts(
         self, conduit: Conduit, sending: bool
     ) -> list[tuple[Duct, Attachment]]:
         """Ducts that a conduit from or to a model port can start or end in.
@@ -242,7 +250,7 @@ class ConduitRouter:
         )
 
     @staticmethod
-    def _travel(duct: Duct, entry: Attachment, exit: Attachment) -> float:
+    def _travel(duct: Duct, entry: Attachment, exit: Attachment) -> int:
         """Horizontal distance travelled through a duct."""
         return abs(exit.key - entry.key) if duct.horizontal else 0
 
@@ -260,7 +268,7 @@ class ConduitRouter:
         heap: list = []
         for duct, entry in starts:
             if self._allowed(duct, conduit):
-                heapq.heappush(heap, (1, 0.0, next(counter), duct, entry, None))
+                heapq.heappush(heap, (1, 0, next(counter), duct, entry, None))
         done: set[tuple[Duct, Attachment]] = set()
         while heap:
             item = heapq.heappop(heap)
@@ -369,7 +377,7 @@ class LaneAssigner:
         """Preferred lane index per group, see assign."""
         self._pinned = pinned or []
         """Groups whose lane is fixed, see assign."""
-        self._spans: dict[ConduitGroup, tuple[float, float]] = {}
+        self._spans: dict[ConduitGroup, tuple[tuple[int, int], tuple[int, int]]] = {}
         """Cache for _span."""
         self._pair_crossings: dict[tuple[ConduitGroup, ConduitGroup], int] = {}
         """Crossings per pair of groups, see _calc_pair_crossings."""
@@ -416,13 +424,14 @@ class LaneAssigner:
             lanes = lanes[:n] + [[] for _ in range(min(shifts))] + lanes[n:]
         self.duct.set_lanes(lanes)
 
-    def _key(self, group: ConduitGroup, attachment: Attachment) -> float:
-        """Order of an attachment of a group, refined by its lane in attachment.via."""
+    def _key(self, group: ConduitGroup, attachment: Attachment) -> tuple[int, int]:
+        """Order of an attachment of a group, refined by its lane in attachment.via
+        (after the attachments without via at the same key)."""
         if attachment.via is None:
-            return attachment.key
-        return attachment.key + (attachment.via.lane_of(group).index + 0.5) * 1e-3
+            return attachment.key, 0
+        return attachment.key, attachment.via.lane_of(group).index + 1
 
-    def _span(self, group: ConduitGroup) -> tuple[float, float]:
+    def _span(self, group: ConduitGroup) -> tuple[tuple[int, int], tuple[int, int]]:
         """First and last attachment of a group along the duct (cached while assigning
         lanes, as the lanes of attachment.via don't change by then)."""
         span = self._spans.get(group)

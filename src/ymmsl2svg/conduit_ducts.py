@@ -53,9 +53,11 @@ class Attachment:
     order along the duct, not a coordinate.
     """
 
-    key: float
+    key: int
     """Position along the duct, only used to order attachments (not a coordinate): y
-    order for a VerticalDuct, x order for a HorizontalDuct (see ConduitRouter)."""
+    order for a VerticalDuct, x order for a HorizontalDuct (see ConduitRouter). An
+    integer, so comparisons are exact: positions in between two others get odd keys
+    (see DuctGrid.key)."""
     side: Side | None
     """Side the group leaves its lane to, None if it continues along the lane out of the
     end of the duct."""
@@ -66,7 +68,7 @@ class Attachment:
     first."""
 
 
-@dataclass(eq=False)
+@dataclass
 class Lane:
     """A lane in a duct, holding one or more conduit groups that don't overlap."""
 
@@ -75,7 +77,7 @@ class Lane:
     index: int
     """Index in the duct: 0 is the left-most (VerticalDuct) or top-most
     (HorizontalDuct) lane."""
-    groups: list["ConduitGroup"] = field(default_factory=list)
+    groups: list[ConduitGroup] = field(default_factory=list)
     """Groups using this lane."""
 
     @property
@@ -107,10 +109,11 @@ class Duct(SvgBlock):
     horizontal: bool
     """Direction of the lanes."""
     before: Side
-    """Side towards lane 0: a group leaving its lane to this side passes all lanes with
-    a lower index."""
+    """Side of lane 0: left for a VerticalDuct, up for a HorizontalDuct. A group leaving
+    its lane to this side crosses all lanes with a lower index."""
     after: Side
-    """Side towards the last lane."""
+    """Side of the last lane: right for a VerticalDuct, down for a HorizontalDuct. A
+    group leaving its lane to this side crosses all lanes with a higher index."""
 
     def __init__(self, frame: "TimelineBlock | None") -> None:
         super().__init__()
@@ -132,15 +135,15 @@ class Duct(SvgBlock):
         """Width (VerticalDuct) or height (HorizontalDuct) needed for all lanes."""
         return len(self.lanes) * settings.lane_margin
 
-    def attach(self, group: "ConduitGroup", attachment: Attachment) -> None:
+    def attach(self, group: ConduitGroup, attachment: Attachment) -> None:
         """Register that `group` enters or leaves this duct at `attachment`."""
         self.attachments.setdefault(group, []).append(attachment)
 
-    def lane_of(self, group: "ConduitGroup") -> Lane:
+    def lane_of(self, group: ConduitGroup) -> Lane:
         """Lane assigned to a group."""
         return self._lane_of[group]
 
-    def set_lanes(self, lanes: list[list["ConduitGroup"]]) -> None:
+    def set_lanes(self, lanes: list[list[ConduitGroup]]) -> None:
         """Set the lanes of this duct, given the conduit groups on each lane (from lane
         0 on)."""
         self.lanes = [Lane(self, i, groups) for i, groups in enumerate(lanes)]

@@ -21,10 +21,10 @@ from ymmsl2svg.conduit_ducts import Attachment, Duct, HorizontalDuct, VerticalDu
 if TYPE_CHECKING:
     from ymmsl2svg.timeline_block import TimelineBlock
 
-VERTICAL_DUCT_TOP = -1e6
+VERTICAL_DUCT_TOP = -(10**6)
 """Attachment key of the top end of a vertical duct (where it meets the top duct of its
 timeline)."""
-SUBTIMELINE_DUCT_END = 1e6
+SUBTIMELINE_DUCT_END = 10**6
 """Attachment key in a vertical duct where the subtimeline duct of a neighbouring
 component ends."""
 
@@ -35,13 +35,12 @@ class DuctGrid:
     def __init__(self, top_duct: HorizontalDuct, root: "TimelineBlock") -> None:
         """Create the grid of the root timeline `root`, with `top_duct` above it."""
         self._order: dict[VerticalDuct, int] = {}
-        """Order of all vertical ducts from left to right, used as attachment key in
-        horizontal ducts."""
+        """Order of all vertical ducts from left to right (see key)."""
         self._depth: dict[Duct, int] = {top_duct: 0}
         """Nesting depth of the timeline of each vertical duct, or below each horizontal
         duct."""
         self._number_vertical_ducts(root, itertools.count(), 0)
-        self.root_ends = (-1, len(self._order))
+        self.root_ends = (-2, 2 * len(self._order))
         """Attachment keys of the left and right end of the root top duct."""
 
         self._links: dict[Duct, list[tuple[Attachment, Duct, Attachment]]] = {}
@@ -69,6 +68,11 @@ class DuctGrid:
         if isinstance(duct, VerticalDuct):
             return self._order[duct]
         return self._left_duct_order.get(duct, -1)
+
+    def key(self, vertical_duct: VerticalDuct) -> int:
+        """Attachment key of a vertical duct in a horizontal duct: twice its order, so
+        that a point in between two vertical ducts has an (odd) integer key too."""
+        return 2 * self._order[vertical_duct]
 
     def components_below(self, duct: Duct) -> set[Reference] | None:
         """For a subtimeline duct: its component and all components below it, None for
@@ -102,7 +106,7 @@ class DuctGrid:
                 vertical_duct,
                 Attachment(VERTICAL_DUCT_TOP, None),
                 top_duct,
-                Attachment(self._order[vertical_duct], "down", vertical_duct),
+                Attachment(self.key(vertical_duct), "down", vertical_duct),
             )
         for i, component in enumerate(timeline.components):
             if not component.subtimelines:
@@ -111,13 +115,13 @@ class DuctGrid:
             left, right = timeline.vertical_ducts[i], timeline.vertical_ducts[i + 1]
             self._link(
                 subtimeline_duct,
-                Attachment(self._order[left], None),
+                Attachment(self.key(left), None),
                 left,
                 Attachment(SUBTIMELINE_DUCT_END, "right", subtimeline_duct),
             )
             self._link(
                 subtimeline_duct,
-                Attachment(self._order[right], None),
+                Attachment(self.key(right), None),
                 right,
                 Attachment(SUBTIMELINE_DUCT_END, "left", subtimeline_duct),
             )
