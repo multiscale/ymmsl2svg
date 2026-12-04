@@ -41,25 +41,22 @@ class TimelineLayer:
         """Register a timeline block with this layer."""
         self.timeline_blocks.append(timeline_block)
 
-    def calc_layout(self) -> None:
-        """Calculate the layout of components within this timeline layer."""
-        if self._next_layer is not None:
-            self._next_layer.calc_layout()
-
-        self.duct.calc_layout()
+    def calc_size(self) -> None:
+        """Calculate the heights of this timeline layer and the layers below it."""
+        self.duct.calc_size()
         components = [c for tlb in self.timeline_blocks for c in tlb.components]
         self.component_height = max(
             (c.minimum_component_height for c in components), default=0
         )
         self.port_group_height = max((c.o_i_s_height for c in components), default=0)
 
-        for timeline_block in self.timeline_blocks:
-            timeline_block.calc_layout()
+        if self._next_layer is not None:
+            self._next_layer.calc_size()
 
     def position_ducts(self, x: float, width: float) -> None:
         """Position the duct of this layer and of the layers below it: from `x`, `width`
-        wide, at the top of the timelines of the layer. Must be called after the layout
-        of the model."""
+        wide, at the top of the timelines of the layer. Must be called after the
+        timelines are positioned."""
         self.duct.x, self.duct.width = x, width
         self.duct.y = self.timeline_blocks[0].y
         if self._next_layer is not None:

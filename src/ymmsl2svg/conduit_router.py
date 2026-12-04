@@ -335,7 +335,7 @@ class ConduitRouter:
 
     def _align_ports(self) -> None:
         """Put O_I and S ports above the lane of the vertical duct that they connect
-        straight to (see HorizontalPortGroup.calc_layout)."""
+        straight to (see HorizontalPortGroup.calc_position)."""
         for route in self.routes:
             for sending, step in [(True, route.steps[0]), (False, route.steps[-1])]:
                 port = self._port(route.conduit, sending)

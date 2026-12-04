@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterator
 
 import svg
 from ymmsl.v0_2 import Reference
@@ -97,37 +97,34 @@ class TimelineBlock(SvgBlock):
         for subtimeline in self.subtimelines:
             subtimeline.sort_input_ports(key)
 
-    def children(self) -> Iterable[SvgBlock]:
-        """Vertical ducts and components of this timeline. The top duct and the
-        subtimelines are positioned by the parent component (see
-        ComponentBlock.children)."""
-        return [*self.vertical_ducts, *self.components]
+    def calc_size(self) -> None:
+        """Calculate the size of this timeline and everything in it.
 
-    def calc_layout(self) -> None:
-        """Calculate the size and layout of the timeline block and its contents.
-
-        The timeline is laid out with its top-left corner at (0, 0). The parent then
-        moves it to its place (see ComponentBlock._calc_subtimeline_layout).
+        The heights of the timeline layers must be calculated first.
         """
-        width = 0
-        for item in self._iter_vertical_ducts_and_components():
-            item.x = width
-            item.y = self.layer.duct.height
-            if isinstance(item, ComponentBlock):
-                # Center the component rectangles in the timeline layer
-                item.y += (
-                    self.layer.component_height - item.minimum_component_height
-                ) // 2
-            item.calc_layout()
-            width += item.width
-
-        self.width = width
+        for component in self.components:
+            component.calc_size()  # N.B. this includes the subtimelines
         self.height = self.layer.height + max(
             (tl.height for tl in self.subtimelines), default=0
         )
         # The vertical ducts run from the top duct of this timeline down to its bottom
         for duct in self.vertical_ducts:
-            duct.height = self.height - duct.y
+            duct.calc_size(self.height - self.layer.duct.height)
+        self.width = sum(
+            item.width for item in self._iter_vertical_ducts_and_components()
+        )
+
+    def calc_position(self, x: float, y: float) -> None:
+        """Position this timeline and everything in it.
+
+        The vertical ducts and components are placed left to right, below the top duct
+        of the timeline layer (see TimelineLayer.position_ducts).
+        """
+        self.x, self.y = x, y
+        y += self.layer.duct.height
+        for item in self._iter_vertical_ducts_and_components():
+            item.calc_position(x, y)
+            x += item.width
 
     def to_svg(self) -> svg.G:
         """Build the SVG representing this timeline."""

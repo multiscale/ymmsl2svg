@@ -146,12 +146,15 @@ class VerticalDuct(Duct):
     before = "left"
     after = "right"
 
-    def calc_layout(self) -> None:
-        """Set the width of this duct, self.x must be set by the TimelineBlock.
-
-        The height is set by the TimelineBlock, once its height is known.
-        """
+    def calc_size(self, height: float) -> None:
+        """Set the size of this duct: wide enough for all lanes, `height` high (from
+        the top duct of its timeline down to the bottom of the timeline)."""
         self.width = self.size
+        self.height = height
+
+    def calc_position(self, x: float, y: float) -> None:
+        """Position this duct (and with it, its lanes)."""
+        self.x, self.y = x, y
 
 
 class HorizontalDuct(Duct):
@@ -166,7 +169,7 @@ class HorizontalDuct(Duct):
     before = "up"
     after = "down"
 
-    def calc_layout(self) -> None:
+    def calc_size(self) -> None:
         """Set the height of this duct, the TimelineLayer sets the rest (see
         TimelineLayer.position_ducts)."""
         self.height = self.size

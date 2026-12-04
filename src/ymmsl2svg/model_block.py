@@ -170,13 +170,15 @@ class ModelBlock(SvgBlock):
         return -1 if self.port_indices[port1] < self.port_indices[port2] else 1
 
     def calc_layout(self) -> None:
-        """Calculate layout of all internal components"""
+        """Calculate layout of all internal components.
+
+        First the sizes of everything are calculated, bottom-up, then the positions,
+        top-down (see SvgBlock).
+        """
         pm = settings.port_margin
-        self.timeline_layer.calc_layout()
+        self.timeline_layer.calc_size()
+        self.timeline_block.calc_size()
         self.width = self.timeline_block.width + 4 * pm
-        self.timeline_block.translate(2 * pm, 2 * pm)
-        self.timeline_layer.position_ducts(2 * pm, self.timeline_block.width)
-        duct = self.top_duct
         # Disconnected model ports are stacked below the lanes of the top duct
         disconnected = max(
             sum(not self.conduits_per_port[port.name] for port in ports)
@@ -184,8 +186,11 @@ class ModelBlock(SvgBlock):
         )
         self.height = 4 * pm + max(
             self.timeline_block.height,
-            duct.height + disconnected * settings.lane_margin,
+            self.top_duct.height + disconnected * settings.lane_margin,
         )
+
+        self.timeline_block.calc_position(2 * pm, 2 * pm)
+        self.timeline_layer.position_ducts(2 * pm, self.timeline_block.width)
 
     def to_svg(self) -> svg.G:
         pm = settings.port_margin

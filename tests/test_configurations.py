@@ -1,8 +1,11 @@
 from pathlib import Path
 
 import pytest
+import ymmsl
+from ymmsl.v0_2 import Configuration, Reference, resolve
 
 from ymmsl2svg import ymmsl2svg
+from ymmsl2svg.model_block import ModelBlock
 
 test_ymmsl_folder = Path(__file__).parent / "configurations"
 configuration_files = list(test_ymmsl_folder.glob("*.ymmsl"))
@@ -60,3 +63,15 @@ def outfile(srcpath: Path) -> Path:
 def test_ymmsl2svg(path: Path) -> None:
     svg = ymmsl2svg(path)
     outfile(path).write_text(str(svg))
+
+
+@pytest.mark.parametrize("path", configuration_files, ids=_fname)
+def test_idempotent(path: Path) -> None:
+    configuration = ymmsl.load_as(Configuration, path)
+    resolve(Reference([]), configuration)
+    model_block = ModelBlock(configuration.root_model())  # calls calc_layout()
+    expected = str(model_block.to_svg())
+
+    for _ in range(3):
+        model_block.calc_layout()
+        assert str(model_block.to_svg()) == expected
