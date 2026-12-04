@@ -175,22 +175,23 @@ class ModelBlock(SvgBlock):
         First the sizes of everything are calculated, bottom-up, then the positions,
         top-down (see SvgBlock).
         """
-        pm = settings.port_margin
+        margin = 2 * settings.port_margin  # Room for the model ports and border
+
         self.timeline_layer.calc_size()
         self.timeline_block.calc_size()
-        self.width = self.timeline_block.width + 4 * pm
+        self.timeline_layer.calc_position(margin, margin, self.timeline_block.width)
+        self.timeline_block.calc_position(margin, margin)
+
         # Disconnected model ports are stacked below the lanes of the top duct
         disconnected = max(
             sum(not self.conduits_per_port[port.name] for port in ports)
             for ports in (self.f_init_ports, self.o_f_ports)
         )
-        self.height = 4 * pm + max(
-            self.timeline_block.height,
+        self.width = self.timeline_block.width + 2 * margin
+        self.height = 2 * margin + max(
+            self.timeline_layer.total_height,
             self.top_duct.height + disconnected * settings.lane_margin,
         )
-
-        self.timeline_layer.calc_position(2 * pm, 2 * pm, self.timeline_block.width)
-        self.timeline_block.calc_position(2 * pm, 2 * pm)
 
     def to_svg(self) -> svg.G:
         pm = settings.port_margin

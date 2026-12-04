@@ -31,6 +31,12 @@ class TimelineLayer:
         """
         return self.duct.height + self.component_height + self.port_group_height
 
+    @property
+    def total_height(self) -> float:
+        """Height of this layer and all layers below it."""
+        below = self._next_layer.total_height if self._next_layer is not None else 0
+        return self.height + below
+
     def next_layer(self) -> "TimelineLayer":
         """Get (and create as needed) the TimelineLayer below this one."""
         if self._next_layer is None:
