@@ -166,11 +166,16 @@ class ModelBlock(SvgBlock):
         return -1 if self.port_indices[port1] < self.port_indices[port2] else 1
 
     def calc_layout(self) -> None:
-        """Calculate layout of all internal components"""
-        self.timeline_layer.calc_layout()
+        """Calculate layout of all internal components.
+
+        First the sizes of everything are calculated, bottom-up, then the positions,
+        top-down (see SvgBlock).
+        """
+        self.timeline_layer.calc_size()
+        self.timeline_block.calc_size()
         self.width = self.timeline_block.width + 4 * settings.port_margin
         self.height = self.timeline_block.height + 4 * settings.port_margin
-        self.timeline_block.translate(
+        self.timeline_block.calc_position(
             2 * settings.port_margin, 2 * settings.port_margin
         )
 

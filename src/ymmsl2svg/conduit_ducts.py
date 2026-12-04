@@ -46,12 +46,6 @@ class Lanes:
             lane.pos = offset + i * spacing
         return len(self) * spacing
 
-    def translate(self, distance: float) -> None:
-        """Move all lanes in this bundle by `distance`."""
-        for lane in self:
-            assert lane.pos is not None
-            lane.pos += distance
-
     def __iter__(self) -> Iterator[Lane]:
         """Get an iterator over the Lanes in this bundle."""
         if self._reversed:
@@ -362,19 +356,23 @@ class TopConduitDuct(SvgBlock):
             route = ConduitRoute(origin, dest, lanes)
             self._routes.append(route)
 
-    def calc_layout(self) -> None:
-        """Calculate layout of this component"""
+    def calc_size(self) -> None:
+        """Calculate the size: as wide as the timeline, as high as the tallest top
+        conduit duct in the timeline layer.
+
+        The timeline's width and the layer's heights must be calculated first.
+        """
+        self.width = self.tlblock.width
+        self.height = self.tlblock.layer.conduitduct_height
+
+    def calc_position(self, x: float, y: float) -> None:
+        """Position this duct and its (horizontal) lanes."""
+        self.x, self.y = x, y
         # N.B. Need to ensure that this fits within the minimum_height calculated below
-        offset = settings.conduit_margin / 2
+        offset = self.y + settings.conduit_margin / 2
         offset += self._hlanes_for_s.set_pos(offset, settings.conduit_margin)
         offset += self._hlanes_for_oi.set_pos(offset, settings.conduit_margin)
         self._hlanes.set_pos(offset, settings.conduit_margin)
-
-    def translate(self, dx: float, dy: float) -> None:
-        """Move this duct and its (horizontal) lanes."""
-        super().translate(dx, dy)
-        for lanes in (self._hlanes_for_s, self._hlanes_for_oi, self._hlanes):
-            lanes.translate(dy)
 
     @property
     def minimum_height(self) -> float:
@@ -481,22 +479,26 @@ class ConduitDuct(SvgBlock):
                     for conduit in conduits:
                         yield origin, conduit
 
-    def calc_layout(self) -> None:
-        """Calculate size and layout of this component"""
+    @property
+    def _lane_width(self) -> float:
+        """Spacing between the vertical lanes in this duct."""
         # The first and last ConduitDuct use port_margin for spacing, so the lanes align
         # with the O_I / S ports of the component above it.
-        lane_width = settings.conduit_margin
         if not self.left_connectors or not self.right_connectors:
-            lane_width = settings.port_margin
+            return settings.port_margin
+        return settings.conduit_margin
 
-        offset = self.x + lane_width / 2
-        width = self.vlanes_out.set_pos(offset, lane_width)
-        width += self.vlanes_transfer.set_pos(offset + width, lane_width)
-        width += self.vlanes_in.set_pos(offset + width, lane_width)
-        self.width = width
+    def calc_size(self) -> None:
+        """Calculate the size: wide enough for all vertical lanes."""
+        num_lanes = (
+            len(self.vlanes_out) + len(self.vlanes_transfer) + len(self.vlanes_in)
+        )
+        self.width = num_lanes * self._lane_width
 
-    def translate(self, dx: float, dy: float) -> None:
-        """Move this duct and its (vertical) lanes."""
-        super().translate(dx, dy)
-        for lanes in (self.vlanes_out, self.vlanes_transfer, self.vlanes_in):
-            lanes.translate(dx)
+    def calc_position(self, x: float, y: float) -> None:
+        """Position this duct and its (vertical) lanes."""
+        self.x, self.y = x, y
+        offset = self.x + self._lane_width / 2
+        offset += self.vlanes_out.set_pos(offset, self._lane_width)
+        offset += self.vlanes_transfer.set_pos(offset, self._lane_width)
+        self.vlanes_in.set_pos(offset, self._lane_width)

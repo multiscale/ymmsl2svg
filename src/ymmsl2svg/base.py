@@ -1,5 +1,3 @@
-from collections.abc import Iterable
-
 import svg
 
 
@@ -10,10 +8,10 @@ class SvgBlock:
     This base class creates an empty group. Derived classes are responsible for
     creating sub-components and adding those to the group.
 
-    The layout is calculated bottom-up: a block lays out its contents around its own
-    position, and the block that places it then moves it, with everything in it, to
-    its final position (see translate). Once the layout is done, all coordinates are
-    absolute.
+    The layout is calculated in two passes: first the sizes (width and height) of all
+    blocks, bottom-up, since a block may be as large as its contents (calc_size); then
+    the positions (x and y) of all blocks, top-down, since a block is placed relative
+    to the block containing it (calc_position). All coordinates are absolute.
     """
 
     def __init__(self):
@@ -25,20 +23,6 @@ class SvgBlock:
         """Width of this block"""
         self.height: float = 0
         """Height of this block"""
-
-    def children(self) -> Iterable["SvgBlock"]:
-        """Blocks positioned by this block, which move along with it."""
-        return ()
-
-    def translate(self, dx: float, dy: float) -> None:
-        """Move this block and everything in it (see children).
-
-        Derived classes that store other coordinates must move those too.
-        """
-        self.x += dx
-        self.y += dy
-        for child in self.children():
-            child.translate(dx, dy)
 
     def to_svg(self) -> svg.G:
         """Create and return the SVG group to represent this object."""

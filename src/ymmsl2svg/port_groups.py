@@ -122,25 +122,23 @@ class VerticalPortGroup(SvgBlock):
         """Minimum height to fit all ports."""
         return len(self._ports) * settings.port_margin
 
-    def calc_layout(self) -> None:
-        """Position the ports.
+    def calc_size(self) -> None:
+        """Calculate the size: as high as the component rectangle.
 
-        self.x, self.y and self.height must be set by the ComponentBlock first.
+        The component rectangle's height must be calculated first.
         """
         self.width = settings.port_size
+        self.height = self.component.component_height
+
+    def calc_position(self, x: float, y: float) -> None:
+        """Position this group and its ports, centered vertically."""
+        self.x, self.y = x, y
         # Ports are drawn on the outer edge, away from the component
         x = self.x if self.operator is Operator.F_INIT else self.x + self.width
         y = self.y + self.height / 2 - (len(self._ports) - 1) * settings.port_margin / 2
         for port in self._ports:
             port.x, port.y = x, y
             y += settings.port_margin
-
-    def translate(self, dx: float, dy: float) -> None:
-        """Move this group and its ports."""
-        super().translate(dx, dy)
-        for port in self._ports:
-            port.x += dx
-            port.y += dy
 
     def to_svg(self) -> svg.G:
         """Build the SVG representing these ports."""
@@ -208,15 +206,19 @@ class HorizontalPortGroup(SvgBlock):
         """Minimum height to fit all ports."""
         return settings.port_size
 
-    def calc_layout(self) -> None:
-        """Position the ports.
+    def calc_size(self) -> None:
+        """Calculate the size: as wide as the subtimeline.
 
-        self.x, self.y and self.width must be set by the ComponentBlock first.
+        The subtimeline's size must be calculated first.
         """
+        self.width = self.subtimeline.width
         self.height = self.minimum_height
+
+    def calc_position(self, x: float, y: float) -> None:
+        """Position this group and its ports, along its bottom edge."""
+        self.x, self.y = x, y
         # The subtimeline may be lower than the bottom of this group (see
-        # ComponentBlock._calc_subtimeline_layout): then the conduits extend up to the
-        # ports.
+        # ComponentBlock.calc_position): then the conduits extend up to the ports.
         port_y = self.y + self.height
         oi_offset, s_offset = self.subtimeline.top_conduit_duct.port_offsets(self)
         for ports, x0 in [
@@ -226,13 +228,6 @@ class HorizontalPortGroup(SvgBlock):
             for i, port in enumerate(ports):
                 port.x = x0 + (i + 0.5) * settings.port_margin
                 port.y = port_y
-
-    def translate(self, dx: float, dy: float) -> None:
-        """Move this group and its ports."""
-        super().translate(dx, dy)
-        for port in self.o_i_ports + self.s_ports:
-            port.x += dx
-            port.y += dy
 
     def to_svg(self) -> svg.G:
         """Build the SVG representing these ports."""
