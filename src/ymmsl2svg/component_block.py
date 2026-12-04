@@ -5,6 +5,7 @@ import svg
 from ymmsl.v0_2 import Component, Conduit, Identifier, Operator, Port
 
 from ymmsl2svg.base import SvgBlock
+from ymmsl2svg.conduit_ducts import VerticalDuct
 from ymmsl2svg.port_groups import (
     HorizontalPortGroup,
     PortBlock,
@@ -14,9 +15,7 @@ from ymmsl2svg.port_groups import (
 from ymmsl2svg.settings import settings
 
 if TYPE_CHECKING:
-    from ymmsl2svg.conduit_ducts import ConduitDuct
     from ymmsl2svg.timeline_block import TimelineBlock
-    from ymmsl2svg.timeline_layer import TimelineLayer
 
 
 class ComponentBlock(SvgBlock):
@@ -25,9 +24,9 @@ class ComponentBlock(SvgBlock):
     def __init__(
         self,
         component: Component,
-        layer: "TimelineLayer",
-        left_conduit_duct: "ConduitDuct",
-        right_conduit_duct: "ConduitDuct",
+        timeline: "TimelineBlock",
+        left_duct: VerticalDuct,
+        right_duct: VerticalDuct,
     ) -> None:
         super().__init__()
         # Geometry
@@ -38,14 +37,12 @@ class ComponentBlock(SvgBlock):
 
         # Data
         self.component = component
-        self.layer = layer
-        """Timeline layer that this component is in."""
+        self.timeline = timeline
+        """Timeline that this component is in."""
 
-        # Conduit connections to the left/right of this component
-        self.left_conduit_duct = left_conduit_duct
-        self.right_conduit_duct = right_conduit_duct
-        left_conduit_duct.add_right_connector(self)
-        right_conduit_duct.add_left_connector(self)
+        # Vertical ducts for conduits to the left/right of this component
+        self.left_duct = left_duct
+        self.right_duct = right_duct
 
         # Ports
         self.f_init_group = VerticalPortGroup(self, Operator.F_INIT)
@@ -75,10 +72,6 @@ class ComponentBlock(SvgBlock):
         component that send/receive in it."""
         self.subtimelines.append(subtimeline)
         subtimeline.parent = self
-        # Each subtimeline gets its own slot in the same left/right ducts
-        self.left_conduit_duct.add_right_connector(subtimeline.top_conduit_duct)
-        self.right_conduit_duct.add_left_connector(subtimeline.top_conduit_duct)
-
         group = HorizontalPortGroup(self, subtimeline)
         self.o_i_s_groups.append(group)
         for port in ports:
@@ -155,7 +148,7 @@ class ComponentBlock(SvgBlock):
                 is centered vertically in this row.
         """
         self.x = x
-        self.y = y + (self.layer.component_height - self.component_height) // 2
+        self.y = y + (self.timeline.layer.component_height - self.component_height) // 2
 
         # The F_INIT and O_F ports go left and right of the component
         self.f_init_group.calc_position(self.x, self.y)
@@ -168,10 +161,16 @@ class ComponentBlock(SvgBlock):
         # conduits then extend up to the ports.
         subtimelines_width = sum(subtl.width for subtl in self.subtimelines)
         x = self.component_x + (self.component_width - subtimelines_width) / 2
-        subtimeline_y = y + self.layer.component_height + self.layer.port_group_height
+        subtimeline_y = (
+            y
+            + self.timeline.layer.component_height
+            + self.timeline.layer.port_group_height
+        )
         for subtl, group in zip(self.subtimelines, self.o_i_s_groups, strict=True):
-            group.calc_position(x, self.y + self.component_height)
+            # The vertical ducts of the subtimeline must be positioned before the
+            # port group, which puts its ports above their lanes.
             subtl.calc_position(x, subtimeline_y)
+            group.calc_position(x, self.y + self.component_height)
             x += subtl.width
 
     @property

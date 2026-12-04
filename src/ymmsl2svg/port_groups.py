@@ -9,6 +9,7 @@ from ymmsl2svg.settings import settings
 
 if TYPE_CHECKING:
     from ymmsl2svg.component_block import ComponentBlock
+    from ymmsl2svg.conduit_ducts import Lane
     from ymmsl2svg.timeline_block import TimelineBlock
 
 
@@ -33,6 +34,9 @@ class PortBlock:
         """x-position of the port."""
         self.y: float = 0
         """y-position of the port."""
+        self.lane: Lane | None = None
+        """For an O_I or S port: lane of the vertical duct of the subtimeline that its
+        conduits go straight down/up to, if any (set by the ConduitRouter)."""
 
     @property
     def component(self) -> "ComponentBlock":
@@ -74,7 +78,7 @@ class PortBlock:
 
 
 class VerticalPortGroup(SvgBlock):
-    """The F_INIT or the O_F ports of a component, in a column on one of its sides."""
+    """The F_INIT or the O_F ports of a component, stacked on its left or right side."""
 
     def __init__(self, component: "ComponentBlock", operator: Operator) -> None:
         super().__init__()
@@ -166,7 +170,6 @@ class HorizontalPortGroup(SvgBlock):
         """O_I ports, from left to right."""
         self.s_ports: list[PortBlock] = []
         """S ports, from left to right."""
-        subtimeline.top_conduit_duct.add_port_group(self)
 
     @property
     def name(self) -> Reference:
@@ -218,14 +221,26 @@ class HorizontalPortGroup(SvgBlock):
         """Position this group and its ports, along its bottom edge."""
         self.x, self.y = x, y
         port_y = self.y + self.height
-        oi_offset, s_offset = self.subtimeline.top_conduit_duct.port_offsets(self)
-        for ports, x0 in [
-            (self.o_i_ports, self.x + oi_offset),
-            (self.s_ports, self.x + self.width + s_offset),
-        ]:
-            for i, port in enumerate(ports):
-                port.x = x0 + (i + 0.5) * settings.port_margin
-                port.y = port_y
+        # A port whose conduits go straight down (O_I) or up (S) to a vertical duct of
+        # the subtimeline is placed above its lane in that duct. The other O_I ports go
+        # to the right of the first vertical duct, the other S ports to the left of the
+        # last.
+        first = self.subtimeline.vertical_ducts[0]
+        last = self.subtimeline.vertical_ducts[-1]
+        o_i_x = first.x + first.width + settings.lane_margin / 2
+        s_x = last.x - settings.lane_margin / 2
+        for port in self.o_i_ports:
+            if port.lane is not None:
+                port.x = port.lane.pos
+            else:
+                port.x, o_i_x = o_i_x, o_i_x + settings.lane_margin
+            port.y = port_y
+        for port in reversed(self.s_ports):
+            if port.lane is not None:
+                port.x = port.lane.pos
+            else:
+                port.x, s_x = s_x, s_x - settings.lane_margin
+            port.y = port_y
 
     def to_svg(self) -> svg.G:
         """Build the SVG representing these ports."""

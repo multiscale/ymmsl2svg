@@ -3,9 +3,10 @@ import sys
 from functools import cmp_to_key
 
 import svg
-from ymmsl.v0_2 import Conduit, Identifier, Model, Operator
+from ymmsl.v0_2 import Conduit, Identifier, Model, Operator, Port
 
 from ymmsl2svg.base import SvgBlock
+from ymmsl2svg.conduit_router import ConduitRouter
 from ymmsl2svg.settings import settings
 from ymmsl2svg.timeline_block import TimelineBlock
 from ymmsl2svg.timeline_layer import TimelineLayer
@@ -39,6 +40,7 @@ class ModelBlock(SvgBlock):
 
         # Create graph components
         self.timeline_layer = TimelineLayer()
+        self.top_duct = self.timeline_layer.duct
         self.timeline_block = TimelineBlock(self.timeline_tree, self.timeline_layer)
 
         # Route conduits
@@ -50,14 +52,9 @@ class ModelBlock(SvgBlock):
             if sending_component != receiving_component:
                 self.components.get(receiving_component, self).add_conduit(conduit)
         self.sort_ports_and_conduits()
-        self.timeline_block.route_conduits()
+        self.router = ConduitRouter(self)
         self.calc_layout()
 
-        # Get indices of our O_F ports so we can draw them in to_svg()
-        tcd = self.timeline_block.top_conduit_duct
-        for port in self.o_f_ports:
-            for conduit in self.conduits_per_port[port.name]:
-                self.port_indices[port.name] = tcd.add_virtual_port(conduit, left=False)
         # We currently don't support drawing model S or O_I ports:
         if self.s_ports or self.o_i_ports:
             logger.warning(
@@ -93,18 +90,25 @@ class ModelBlock(SvgBlock):
                 reverse=True,
             )
 
-        # Reserve space in the top conduit duct for our (now-sorted) F_INIT ports:
-        tcd = self.timeline_block.top_conduit_duct
-        for port in self.f_init_ports:
-            for conduit in self.conduits_per_port[port.name]:
-                self.port_indices[port.name] = tcd.add_virtual_port(conduit, left=True)
+        self.port_indices = {port.name: i for i, port in enumerate(self.f_init_ports)}
 
         if settings.resequence_ports:
             # Sort output ports of all components:
             self.timeline_block.sort_output_ports(output_sort_key)
             # And then input ports
             self.timeline_block.sort_input_ports(cmp_to_key(self._input_cmp))
-            # N.B. Model O_F ports are sorted by default by the conduit routing algo.
+            # Model O_F ports: those fed by earlier components go first
+            self.o_f_ports.sort(key=self._o_f_sort_key)
+
+    def _o_f_sort_key(self, port: Port) -> tuple[int, ...]:
+        """Sort key for model O_F ports: the earliest component sending to the port."""
+        return min(
+            (
+                self.component_sort_keys.get(conduit.sending_component(), ())
+                for conduit in self.conduits_per_port[port.name]
+            ),
+            default=(),
+        )
 
     def _sorted_component_keys(self, conduits: list[Conduit]) -> list[tuple[int, ...]]:
         """Return sorted component keys of the conduit receivers."""
@@ -175,10 +179,19 @@ class ModelBlock(SvgBlock):
 
         self.timeline_layer.calc_size()
         self.timeline_block.calc_size()
+        self.timeline_layer.calc_position(margin, margin, self.timeline_block.width)
         self.timeline_block.calc_position(margin, margin)
 
+        # Disconnected model ports are stacked below the lanes of the top duct
+        disconnected = max(
+            sum(not self.conduits_per_port[port.name] for port in ports)
+            for ports in (self.f_init_ports, self.o_f_ports)
+        )
         self.width = self.timeline_block.width + 2 * margin
-        self.height = self.timeline_layer.total_height + 2 * margin
+        self.height = 2 * margin + max(
+            self.timeline_layer.total_height,
+            self.top_duct.height + disconnected * settings.lane_margin,
+        )
 
     def to_svg(self) -> svg.G:
         pm = settings.port_margin
@@ -194,22 +207,21 @@ class ModelBlock(SvgBlock):
             elements=[svg.Title(text=f"Model: {self.model.name}")],
         )
         group.elements.append(model_block)
-        # Draw ports
-        for portname, idx in self.port_indices.items():
-            port = self.model.ports[portname]
-            title = svg.Title(text=str(port.name))
-            if port.operator == Operator.F_INIT:
-                useid = "#port-f_init"
-                x = pm - settings.port_size
-                y = (2.5 + idx) * pm
-                path: list[svg.PathData] = [svg.M(pm, y), svg.h(pm)]
-            elif port.operator == Operator.O_F:
-                useid = "#port-o_f"
-                x = self.width - pm + settings.port_size
-                y = (2.5 + idx) * pm
-                path: list[svg.PathData] = [svg.M(self.width - pm, y), svg.h(-pm)]
-            use = svg.Use(href=useid, x=x, y=y, elements=[title])
-            group.elements.append(use)
-            group.elements.append(svg.Path(d=path, class_=["conduit"]))
+        # Draw the F_INIT and O_F ports: a connected port at the height of its lane in
+        # the top duct, the disconnected ports below the lanes
+        for ports, useid, x in (
+            (self.f_init_ports, "#port-f_init", pm - settings.port_size),
+            (self.o_f_ports, "#port-o_f", self.width - pm + settings.port_size),
+        ):
+            disconnected_y = self.top_duct.y + self.top_duct.height
+            for port in ports:
+                if self.conduits_per_port[port.name]:
+                    _, y = self.router.model_port_position(port.name)
+                else:
+                    y = disconnected_y + settings.lane_margin / 2
+                    disconnected_y += settings.lane_margin
+                title = svg.Title(text=str(port.name))
+                group.elements.append(svg.Use(href=useid, x=x, y=y, elements=[title]))
         group.elements.append(self.timeline_block.to_svg())
+        group.elements.append(self.router.to_svg())
         return group

@@ -5,7 +5,7 @@ from ymmsl.v0_2 import Reference
 
 from ymmsl2svg.base import SvgBlock
 from ymmsl2svg.component_block import ComponentBlock
-from ymmsl2svg.conduit_ducts import ConduitDuct, TopConduitDuct
+from ymmsl2svg.conduit_ducts import VerticalDuct
 from ymmsl2svg.timeline_layer import TimelineLayer
 from ymmsl2svg.timeline_tree import TimelineTree
 
@@ -32,42 +32,39 @@ class TimelineBlock(SvgBlock):
         """Parent component of this timeline (set by ComponentBlock.add_subtimeline),
         None for the root timeline."""
 
-        self.top_conduit_duct = TopConduitDuct(self, tree.timeline)
-        self.conduit_ducts: list[ConduitDuct] = [
-            ConduitDuct(self.top_conduit_duct) for _ in range(len(tree.components) + 1)
+        self.top_duct = layer.duct
+        """Horizontal duct above this timeline: that of its layer, shared with all
+        timelines in the layer."""
+        self.vertical_ducts: list[VerticalDuct] = [
+            VerticalDuct() for _ in range(len(tree.components) + 1)
         ]
+        """Vertical ducts left and right of each component."""
+
+        # Order of components is determined by TimelineTree. Each component gets the
+        # subtimelines that its O_I and S ports send/receive in.
         self.components: list[ComponentBlock] = []
-
-        # Subtimelines
         self.subtimelines: list[TimelineBlock] = []
-        for subtree in tree.children.values():
-            subtimeline = TimelineBlock(subtree, layer.next_layer())
-            self.subtimelines.append(subtimeline)
-
-        # Order of components is determined by TimelineTree. Each component is
-        # created with the subtimelines that its O_I and S ports send/receive in.
-        # The subtimelines must be attached before the next component is created, as
-        # the conduit ducts number their connectors in order of registration.
         for i, component in enumerate(tree.components):
             cblock = ComponentBlock(
-                component,
-                layer,
-                self.conduit_ducts[i],
-                self.conduit_ducts[i + 1],
+                component, self, self.vertical_ducts[i], self.vertical_ducts[i + 1]
             )
-            for subtimeline in self.subtimelines:
-                ports = subtimeline.tree.parent_ports.get(component)
+            for subtree in tree.children.values():
+                ports = subtree.parent_ports.get(component)
                 if ports:
+                    subtimeline = TimelineBlock(subtree, layer.next_layer())
+                    self.subtimelines.append(subtimeline)
                     cblock.add_subtimeline(subtimeline, ports)
             assert len(cblock.ports) == len(component.ports)
             self.components.append(cblock)
 
-    def _iter_cd_and_components(self) -> Iterator[ConduitDuct | ComponentBlock]:
-        """Iterate over all ConduitDucts and ComponentBlocks (left to right)."""
+    def _iter_vertical_ducts_and_components(
+        self,
+    ) -> Iterator[VerticalDuct | ComponentBlock]:
+        """Iterate over all VerticalDucts and ComponentBlocks (left to right)."""
         for i, component in enumerate(self.components):
-            yield self.conduit_ducts[i]
+            yield self.vertical_ducts[i]
             yield component
-        yield self.conduit_ducts[-1]
+        yield self.vertical_ducts[-1]
 
     def map_components(self) -> dict[Reference, ComponentBlock]:
         """Recursively map all ComponentBlocks by their component name"""
@@ -100,29 +97,32 @@ class TimelineBlock(SvgBlock):
         for subtimeline in self.subtimelines:
             subtimeline.sort_input_ports(key)
 
-    def route_conduits(self) -> None:
-        self.top_conduit_duct.route_conduits()
-
     def calc_size(self) -> None:
-        """Calculate the width of this timeline and the size of everything in it.
+        """Calculate the size of this timeline and everything in it.
 
         The heights of the timeline layers must be calculated first.
         """
-        for item in self._iter_cd_and_components():
-            item.calc_size()  # N.B. this includes the subtimelines (see ComponentBlock)
-        self.width = sum(item.width for item in self._iter_cd_and_components())
-        self.top_conduit_duct.calc_size()
+        for component in self.components:
+            component.calc_size()  # N.B. this includes the subtimelines
+        self.height = self.layer.height + max(
+            (tl.height for tl in self.subtimelines), default=0
+        )
+        # The vertical ducts run from the top duct of this timeline down to its bottom
+        for duct in self.vertical_ducts:
+            duct.calc_size(self.height - self.top_duct.height)
+        self.width = sum(
+            item.width for item in self._iter_vertical_ducts_and_components()
+        )
 
     def calc_position(self, x: float, y: float) -> None:
         """Position this timeline and everything in it.
 
-        The top conduit duct spans the top of the timeline, the conduit ducts and
-        components are placed left to right below it.
+        The vertical ducts and components are placed left to right, below the top duct
+        (which is positioned by the TimelineLayer).
         """
         self.x, self.y = x, y
-        self.top_conduit_duct.calc_position(x, y)
-        y += self.top_conduit_duct.height
-        for item in self._iter_cd_and_components():
+        y += self.top_duct.height
+        for item in self._iter_vertical_ducts_and_components():
             item.calc_position(x, y)
             x += item.width
 
@@ -132,5 +132,4 @@ class TimelineBlock(SvgBlock):
         assert group.elements is not None
         group.elements.extend(component.to_svg() for component in self.components)
         group.elements.extend(tl.to_svg() for tl in self.subtimelines)
-        group.elements.append(self.top_conduit_duct.to_svg())
         return group
