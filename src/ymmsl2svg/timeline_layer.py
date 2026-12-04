@@ -28,6 +28,12 @@ class TimelineLayer:
         """
         return self.conduitduct_height + self.component_height + self.port_group_height
 
+    @property
+    def total_height(self) -> float:
+        """Height of this layer and all layers below it."""
+        below = self._next_layer.total_height if self._next_layer is not None else 0
+        return self.height + below
+
     def next_layer(self) -> "TimelineLayer":
         """Get (and create as needed) the TimelineLayer below this one."""
         if self._next_layer is None:
@@ -38,11 +44,8 @@ class TimelineLayer:
         """Register a timeline block with this layer."""
         self.timeline_blocks.append(timeline_block)
 
-    def calc_layout(self) -> None:
-        """Calculate the layout of components within this timeline layer."""
-        if self._next_layer is not None:
-            self._next_layer.calc_layout()
-
+    def calc_size(self) -> None:
+        """Calculate the heights of this timeline layer and the layers below it."""
         self.conduitduct_height = max(
             (tlb.top_conduit_duct.minimum_height for tlb in self.timeline_blocks),
             default=0,
@@ -53,5 +56,5 @@ class TimelineLayer:
         )
         self.port_group_height = max((c.o_i_s_height for c in components), default=0)
 
-        for timeline_block in self.timeline_blocks:
-            timeline_block.calc_layout()
+        if self._next_layer is not None:
+            self._next_layer.calc_size()

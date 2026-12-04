@@ -30,9 +30,9 @@ class PortBlock:
         self.conduits: list[Conduit] = []
         """Conduits connected to this port."""
         self.x: float = 0
-        """x-position of the port, see class docs for the frame."""
+        """x-position of the port."""
         self.y: float = 0
-        """y-position of the port, see class docs for the frame."""
+        """y-position of the port."""
 
     @property
     def component(self) -> "ComponentBlock":
@@ -56,7 +56,7 @@ class PortBlock:
 
     @property
     def position(self) -> tuple[float, float]:
-        """(x, y) position of the port, see class docs for the frame."""
+        """(x, y) position of the port."""
         return (self.x, self.y)
 
     def add_conduit(self, conduit: Conduit) -> None:
@@ -122,12 +122,17 @@ class VerticalPortGroup(SvgBlock):
         """Minimum height to fit all ports."""
         return len(self._ports) * settings.port_margin
 
-    def calc_layout(self) -> None:
-        """Position the ports.
+    def calc_size(self) -> None:
+        """Calculate the size: as high as the component rectangle.
 
-        self.x, self.y and self.height must be set by the ComponentBlock first.
+        The component rectangle's height must be calculated first.
         """
         self.width = settings.port_size
+        self.height = self.component.component_height
+
+    def calc_position(self, x: float, y: float) -> None:
+        """Position this group and its ports, centered vertically."""
+        self.x, self.y = x, y
         # Ports are drawn on the outer edge, away from the component
         x = self.x if self.operator is Operator.F_INIT else self.x + self.width
         y = self.y + self.height / 2 - (len(self._ports) - 1) * settings.port_margin / 2
@@ -201,17 +206,18 @@ class HorizontalPortGroup(SvgBlock):
         """Minimum height to fit all ports."""
         return settings.port_size
 
-    def calc_layout(self) -> None:
-        """Position the ports.
+    def calc_size(self) -> None:
+        """Calculate the size: as wide as the subtimeline.
 
-        self.x, self.y and self.width must be set by the ComponentBlock first.
+        The subtimeline's size must be calculated first.
         """
+        self.width = self.subtimeline.width
         self.height = self.minimum_height
-        # The subtimeline may be lower than the bottom of this group (see
-        # ComponentBlock._calc_subtimeline_layout): then port_y is negative and the
-        # conduits extend up to the ports.
+
+    def calc_position(self, x: float, y: float) -> None:
+        """Position this group and its ports, along its bottom edge."""
+        self.x, self.y = x, y
         port_y = self.y + self.height
-        assert port_y <= 0
         oi_offset, s_offset = self.subtimeline.top_conduit_duct.port_offsets(self)
         for ports, x0 in [
             (self.o_i_ports, self.x + oi_offset),

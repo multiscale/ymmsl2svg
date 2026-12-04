@@ -75,38 +75,11 @@ class VirtualPortPoint:
     @property
     def position(self) -> tuple[float, float]:
         """(x, y) coordinate of this point."""
-        return (0 if self.left else self.tcd.width, self.tcd.virtual_port_y(self.index))
+        x = self.tcd.x + (0 if self.left else self.tcd.width)
+        return (x, self.tcd.y + self.tcd.virtual_port_y(self.index))
 
 
-@dataclass
-class VirtualPortPointInDuct:
-    """Point corresponding to a virtual port of a TopConduitDuct, but from a Duct
-    perspective."""
-
-    tcd: "TopConduitDuct"
-    """TopConduitDuct that the virtual port belongs to."""
-    index: int
-    """Index, 0 = top-most virtual port."""
-    left: bool
-    """Whether this is a virtual port on the left or on the right of the duct."""
-
-    frame: "TimelineBlock | None" = None
-    """Sibling subtimeline to give the position relative to, for a route drawn
-    inside that sibling (see TopConduitDuct._sibling_point_for). None gives the
-    position relative to the timeline containing the subtimeline."""
-
-    @property
-    def position(self) -> tuple[float, float]:
-        """(x, y) coordinate of this point."""
-        tlblock = self.tcd.tlblock
-        x = tlblock.x + (tlblock.width if self.left else 0)
-        y = tlblock.y + self.tcd.virtual_port_y(self.index)
-        if self.frame is not None:
-            x, y = x - self.frame.x, y - self.frame.y
-        return (x, y)
-
-
-Point = VirtualPortPoint | VirtualPortPointInDuct | PortBlock
+Point = VirtualPortPoint | PortBlock
 """Start / end point of a ConduitRoute."""
 
 
@@ -190,7 +163,8 @@ class TopConduitDuct(SvgBlock):
 
     @staticmethod
     def virtual_port_y(index: int) -> float:
-        """y-coordinate of the virtual port with this index, in this duct's frame."""
+        """y-coordinate of the virtual port with this index, relative to the top of
+        this duct."""
         # N.B. using port_margin here to align with F_INIT / O_F Model ports
         return (index + 0.5) * settings.port_margin
 
@@ -240,8 +214,8 @@ class TopConduitDuct(SvgBlock):
         (of the same parent component) on the right.
 
         Conduits pass through every sibling to the right on their way out. Returns
-        the Point (relative to this timeline) of the virtual port on that sibling,
-        or None if there is no sibling to our right.
+        the Point of the virtual port on that sibling, or None if there is no
+        sibling to our right.
         """
         if self.tlblock.parent is None:
             return None
@@ -251,7 +225,7 @@ class TopConduitDuct(SvgBlock):
             return None
         tcd = siblings[idx + 1].top_conduit_duct
         vidx = tcd.add_virtual_port(conduit, left=True)
-        return VirtualPortPointInDuct(tcd, vidx, left=False, frame=self.tlblock)
+        return VirtualPortPoint(tcd, vidx, left=True)
 
     def _exit_point_for(self, conduit: Conduit) -> Point:
         """Get the Point where `conduit`, which has no destination in this timeline,
@@ -382,10 +356,20 @@ class TopConduitDuct(SvgBlock):
             route = ConduitRoute(origin, dest, lanes)
             self._routes.append(route)
 
-    def calc_layout(self) -> None:
-        """Calculate layout of this component"""
+    def calc_size(self) -> None:
+        """Calculate the size: as wide as the timeline, as high as the tallest top
+        conduit duct in the timeline layer.
+
+        The timeline's width and the layer's heights must be calculated first.
+        """
+        self.width = self.tlblock.width
+        self.height = self.tlblock.layer.conduitduct_height
+
+    def calc_position(self, x: float, y: float) -> None:
+        """Position this duct and its (horizontal) lanes."""
+        self.x, self.y = x, y
         # N.B. Need to ensure that this fits within the minimum_height calculated below
-        offset = settings.conduit_margin / 2
+        offset = self.y + settings.conduit_margin / 2
         offset += self._hlanes_for_s.set_pos(offset, settings.conduit_margin)
         offset += self._hlanes_for_oi.set_pos(offset, settings.conduit_margin)
         self._hlanes.set_pos(offset, settings.conduit_margin)
@@ -474,7 +458,7 @@ class ConduitDuct(SvgBlock):
             connector = connector.tlblock.parent.subtimelines[0].top_conduit_duct
             # Create new virtual port, if needed, and add conduit to it:
             idx = connector.add_virtual_port(conduit, left=True)
-            return VirtualPortPointInDuct(connector, idx, left=False)
+            return VirtualPortPoint(connector, idx, left=True)
 
     def get_conduits(self) -> Iterator[tuple[Point, Conduit]]:
         """Iterator over all conduits that enter this conduit duct from left_connectors.
@@ -491,20 +475,30 @@ class ConduitDuct(SvgBlock):
                 left_connector.route_conduits()
                 # Loop over conduits coming in from the child timeline:
                 for idx, conduits in enumerate(left_connector.right_vports.values()):
-                    origin = VirtualPortPointInDuct(left_connector, idx, left=True)
+                    origin = VirtualPortPoint(left_connector, idx, left=False)
                     for conduit in conduits:
                         yield origin, conduit
 
-    def calc_layout(self) -> None:
-        """Calculate size and layout of this component"""
+    @property
+    def _lane_width(self) -> float:
+        """Spacing between the vertical lanes in this duct."""
         # The first and last ConduitDuct use port_margin for spacing, so the lanes align
         # with the O_I / S ports of the component above it.
-        lane_width = settings.conduit_margin
         if not self.left_connectors or not self.right_connectors:
-            lane_width = settings.port_margin
+            return settings.port_margin
+        return settings.conduit_margin
 
-        offset = self.x + lane_width / 2
-        width = self.vlanes_out.set_pos(offset, lane_width)
-        width += self.vlanes_transfer.set_pos(offset + width, lane_width)
-        width += self.vlanes_in.set_pos(offset + width, lane_width)
-        self.width = width
+    def calc_size(self) -> None:
+        """Calculate the size: wide enough for all vertical lanes."""
+        num_lanes = (
+            len(self.vlanes_out) + len(self.vlanes_transfer) + len(self.vlanes_in)
+        )
+        self.width = num_lanes * self._lane_width
+
+    def calc_position(self, x: float, y: float) -> None:
+        """Position this duct and its (vertical) lanes."""
+        self.x, self.y = x, y
+        offset = self.x + self._lane_width / 2
+        offset += self.vlanes_out.set_pos(offset, self._lane_width)
+        offset += self.vlanes_transfer.set_pos(offset, self._lane_width)
+        self.vlanes_in.set_pos(offset, self._lane_width)

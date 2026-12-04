@@ -7,6 +7,11 @@ class SvgBlock:
     Block visualizations are a rectangle containing further elements.
     This base class creates an empty group. Derived classes are responsible for
     creating sub-components and adding those to the group.
+
+    The layout is calculated in two passes: first the sizes (width and height) of all
+    blocks, bottom-up, since a block may be as large as its contents (calc_size); then
+    the positions (x and y) of all blocks, top-down, since a block is placed relative
+    to the block containing it (calc_position). All coordinates are absolute.
     """
 
     def __init__(self):
