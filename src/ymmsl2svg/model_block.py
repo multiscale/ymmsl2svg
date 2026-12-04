@@ -189,8 +189,8 @@ class ModelBlock(SvgBlock):
             self.top_duct.height + disconnected * settings.lane_margin,
         )
 
+        self.timeline_layer.calc_position(2 * pm, 2 * pm, self.timeline_block.width)
         self.timeline_block.calc_position(2 * pm, 2 * pm)
-        self.timeline_layer.position_ducts(2 * pm, self.timeline_block.width)
 
     def to_svg(self) -> svg.G:
         pm = settings.port_margin

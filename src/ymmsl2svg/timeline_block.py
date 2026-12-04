@@ -109,7 +109,7 @@ class TimelineBlock(SvgBlock):
         )
         # The vertical ducts run from the top duct of this timeline down to its bottom
         for duct in self.vertical_ducts:
-            duct.calc_size(self.height - self.layer.duct.height)
+            duct.calc_size(self.height - self.top_duct.height)
         self.width = sum(
             item.width for item in self._iter_vertical_ducts_and_components()
         )
@@ -118,10 +118,10 @@ class TimelineBlock(SvgBlock):
         """Position this timeline and everything in it.
 
         The vertical ducts and components are placed left to right, below the top duct
-        of the timeline layer (see TimelineLayer.position_ducts).
+        (which is positioned by the TimelineLayer).
         """
         self.x, self.y = x, y
-        y += self.layer.duct.height
+        y += self.top_duct.height
         for item in self._iter_vertical_ducts_and_components():
             item.calc_position(x, y)
             x += item.width

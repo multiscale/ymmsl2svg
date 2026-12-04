@@ -53,11 +53,14 @@ class TimelineLayer:
         if self._next_layer is not None:
             self._next_layer.calc_size()
 
-    def position_ducts(self, x: float, width: float) -> None:
-        """Position the duct of this layer and of the layers below it: from `x`, `width`
-        wide, at the top of the timelines of the layer. Must be called after the
-        timelines are positioned."""
-        self.duct.x, self.duct.width = x, width
-        self.duct.y = self.timeline_blocks[0].y
+    def calc_position(self, x: float, y: float, width: float) -> None:
+        """Position the duct of this layer and of the layers below it.
+
+        Args:
+            x: Left edge of the duct.
+            y: Top of this layer, the next layer starts at its bottom.
+            width: Width of the duct, which spans the whole model.
+        """
+        self.duct.x, self.duct.y, self.duct.width = x, y, width
         if self._next_layer is not None:
-            self._next_layer.position_ducts(x, width)
+            self._next_layer.calc_position(x, y + self.height, width)

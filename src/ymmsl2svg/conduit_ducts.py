@@ -171,7 +171,7 @@ class HorizontalDuct(Duct):
 
     def calc_size(self) -> None:
         """Set the height of this duct, the TimelineLayer sets the rest (see
-        TimelineLayer.position_ducts)."""
+        TimelineLayer.calc_position)."""
         self.height = self.size
 
 
