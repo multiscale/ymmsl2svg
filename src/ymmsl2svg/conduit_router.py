@@ -8,10 +8,10 @@ step 7:
    (branching) line, so it gets one lane per duct.
 3. Path: for each conduit, find the route over the grid with the fewest bends, from a
    duct next to its sending port to a duct next to its receiving port (_port_ducts,
-   _find_path). Below a component, a horizontal duct is only used by conduits to or
-   from that component or a component below it, and its other regions are closed for
-   now (_allowed, see conduit_duct_grid). The result is a ConduitRoute: one Step per
-   duct, which records where the conduit enters and leaves that duct (Attachment).
+   _find_path). Below a component with subtimelines, a horizontal duct is only used by
+   conduits to or from that component or a component below it (_allowed, see
+   conduit_duct_grid). The result is a ConduitRoute: one Step per duct, which records
+   where the conduit enters and leaves that duct (Attachment).
 4. Lanes: once all paths are known, each duct uses the attachments of the groups
    passing through it to give each group a lane, with as few crossings as possible
    (LaneAssigner). The deepest ducts go first. In the root top duct, the model
@@ -215,9 +215,10 @@ class ConduitRouter:
     ) -> bool:
         """Whether a conduit may go through a duct from `entry` to `exit`.
 
-        Below a component, a horizontal duct is only used by conduits from or to that
-        component or a component below it, other conduits go over the component. The
-        other regions of the duct are closed for now (see DuctGrid.regions).
+        Below a component with subtimelines, a horizontal duct is only used by conduits
+        from or to that component or a component below it, other conduits go over the
+        component. The rest of the duct is open to all conduits (see
+        DuctGrid.regions).
         """
         return all(
             conduit.sending_component() in below

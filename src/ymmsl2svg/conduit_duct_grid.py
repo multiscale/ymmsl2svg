@@ -8,11 +8,10 @@ DuctGrid connects the ducts into a graph, based on the layout of the timelines o
   deepest timeline below it. These are all the links: each is between a vertical and
   a horizontal duct.
 
-The vertical ducts that cross a horizontal duct split it into regions. A region below
-a component with subtimelines may only be used by conduits to or from that component
-or a component below it. The other regions (below a component without subtimelines,
-or between timelines) are closed for now: they are meant for conduits between
-matching timelines, which are not supported yet.
+Below a component with subtimelines, between its left and right duct, the horizontal
+duct of the layer below it has a region that may only be used by conduits to or from
+that component or a component below it. The rest of a horizontal duct is open to all
+conduits (see ConduitRouter._allowed).
 
 DuctGrid also gives the nesting depth and the left-to-right order of each duct, which
 the router uses for the attachment keys and the order of assigning lanes.
@@ -57,10 +56,11 @@ class DuctGrid:
         """Deepest layer that each vertical duct crosses: the depth of the deepest
         timeline below its own timeline."""
         self._regions: dict[Duct, list[tuple[int, int, set[Reference]]]] = {}
-        """Per horizontal duct below the root: its regions from left to right, as the
-        keys of the vertical ducts on either side and the components whose conduits may
-        use the region (see module docs)."""
+        """Per horizontal duct: its regions (see module docs), as the keys of the
+        vertical ducts on either side and the components whose conduits may use the
+        region."""
         self._number_vertical_ducts(root, itertools.count(), 0)
+        self._add_regions(root)
         self.root_ends = (-2, 2 * len(self._order))
         """Attachment keys of the left and right end of the root top duct."""
 
@@ -91,14 +91,15 @@ class DuctGrid:
         return 2 * self._order[vertical_duct]
 
     def regions(self, duct: Duct) -> list[tuple[int, int, set[Reference]]]:
-        """Regions of a horizontal duct below the root (see module docs): the keys of
-        the vertical ducts on either side, and the components whose conduits may use
-        the region. Empty for the root top duct and vertical ducts."""
+        """Regions of a horizontal duct (see module docs): the keys of the vertical
+        ducts on either side, and the components whose conduits may use the region.
+        Empty for the root top duct and vertical ducts."""
         return self._regions.get(duct, [])
 
     def passes_under(self, duct: Duct, a: int, b: int) -> list[set[Reference]]:
-        """For a stretch of a duct between keys `a` and `b`: per region that it runs
-        through, the components whose conduits may use that region."""
+        """For a stretch of a duct between keys `a` and `b`: per region (see module
+        docs) that it runs through, the components whose conduits may use that
+        region."""
         lo, hi = min(a, b), max(a, b)
         return [
             below
@@ -134,8 +135,7 @@ class DuctGrid:
         return deepest
 
     def _link(self, root: "TimelineBlock") -> None:
-        """Connect each horizontal duct to the vertical ducts that meet it, and split it
-        into regions at the vertical ducts that cross it.
+        """Connect each horizontal duct to the vertical ducts that meet it.
 
         The sides of the attachments depend on the direction that a route goes on, so
         they are left open here (see ConduitRouter._set_junction_sides). Lanes are
@@ -144,7 +144,6 @@ class DuctGrid:
         duct refines the order in the other (see Attachment.via).
         """
         vertical_ducts = sorted(self._order, key=self._order.__getitem__)
-        open_below = self._open_regions(root)
         for depth, layer_duct in enumerate(self.layer_ducts):
             ducts = [
                 d for d in vertical_ducts if self._depth[d] <= depth <= self._reach[d]
@@ -164,29 +163,21 @@ class DuctGrid:
                 self._links.setdefault(vertical_duct, []).append(
                     (in_vertical, layer_duct, in_layer_duct)
                 )
-            if depth == 0:
-                continue  # The root top duct is open everywhere
-            crossing = [d for d in ducts if self._depth[d] < depth]
-            regions = []
-            for left, right in itertools.pairwise(crossing):
-                # Only a component one layer up is directly above this duct
-                below: set[Reference] = set()
-                if self._depth[left] == depth - 1:
-                    below = open_below.get((left, right), set())
-                regions.append((self.key(left), self.key(right), below))
-            self._regions[layer_duct] = regions
 
-    def _open_regions(
-        self, timeline: "TimelineBlock"
-    ) -> dict[tuple[VerticalDuct, VerticalDuct], set[Reference]]:
-        """For each component with subtimelines in or below `timeline`: (its left and
-        right duct) and the component with all components below it."""
-        result = {}
+    def _add_regions(self, timeline: "TimelineBlock") -> None:
+        """Add the region below each component with subtimelines in or below
+        `timeline`, in the top duct of its subtimelines: for the component and all
+        components below it."""
         for component in timeline.components:
             if component.subtimelines:
                 below = {component.component.name}
                 for subtimeline in component.subtimelines:
                     below.update(subtimeline.map_components())
-                    result.update(self._open_regions(subtimeline))
-                result[component.left_duct, component.right_duct] = below
-        return result
+                    self._add_regions(subtimeline)
+                region = (
+                    self.key(component.left_duct),
+                    self.key(component.right_duct),
+                    below,
+                )
+                layer_duct = component.subtimelines[0].top_duct
+                self._regions.setdefault(layer_duct, []).append(region)

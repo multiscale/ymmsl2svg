@@ -88,9 +88,9 @@ def crossing(grid: DuctGrid, layer_duct: HorizontalDuct) -> list[VerticalDuct]:
 
 
 def check_layer_ducts(block: ModelBlock) -> None:
-    """Each layer duct spans the model, is crossed by the vertical ducts above it that
-    reach down to it, and is split into regions between those, from the left to the
-    right of the model."""
+    """Each layer duct spans the model, and is crossed by the vertical ducts above it
+    that reach down to it, from the left to the right of the model. Its regions are
+    each between two of those."""
     grid = block.router.grid
     root = block.timeline_block
     for layer_duct in grid.layer_ducts:
@@ -103,9 +103,9 @@ def check_layer_ducts(block: ModelBlock) -> None:
         for duct in ducts:
             assert duct.y < layer_duct.y
             assert layer_duct.y + layer_duct.height <= duct.y + duct.height
-        regions = grid.regions(layer_duct)
-        assert [left for left, _, _ in regions] == [grid.key(d) for d in ducts[:-1]]
-        assert [right for _, right, _ in regions] == [grid.key(d) for d in ducts[1:]]
+        keys = [grid.key(d) for d in ducts]
+        for left, right, _ in grid.regions(layer_duct):
+            assert right == keys[keys.index(left) + 1]
 
 
 @pytest.mark.parametrize("path", configuration_files, ids=lambda path: path.name)
@@ -120,13 +120,14 @@ def test_sibling_subtimelines() -> None:
     assert len(grid.layer_ducts) == 3
     components = block.components
 
-    def region(layer_duct: HorizontalDuct, component: str) -> set[Reference]:
-        """Components that may use the region of `layer_duct` below `component`."""
+    def region(layer_duct: HorizontalDuct, component: str) -> set[Reference] | None:
+        """Components that may use the region of `layer_duct` below `component`, None
+        if there is no region there."""
         left = grid.key(components[Reference(component)].left_duct)
-        (below,) = [below for lo, _, below in grid.regions(layer_duct) if lo == left]
-        return below
+        found = [below for lo, _, below in grid.regions(layer_duct) if lo == left]
+        return found[0] if found else None
 
-    # Open below a component with subtimelines, for it and all components below it
+    # Only below a component with subtimelines, for it and all components below it
     everything_but_monitor = set(components) - {Reference("monitor")}
     assert region(grid.layer_ducts[1], "macro") == everything_but_monitor
     assert region(grid.layer_ducts[2], "meso_a") == {
@@ -137,20 +138,16 @@ def test_sibling_subtimelines() -> None:
         Reference("meso_b"),
         Reference("micro_b"),
     }
-    # Closed below a component without subtimelines
-    assert region(grid.layer_ducts[1], "monitor") == set()
-    assert region(grid.layer_ducts[2], "monitor") == set()
-    # Closed between the sibling subtimelines branch_a and branch_b
-    right_of_a = grid.key(components[Reference("meso_a")].right_duct)
-    (between,) = [
-        below for lo, _, below in grid.regions(grid.layer_ducts[2]) if lo == right_of_a
-    ]
-    assert between == set()
-    # A stretch from below meso_a to below meso_b passes through three regions
+    # None below a component without subtimelines, or between the sibling
+    # subtimelines branch_a and branch_b
+    assert region(grid.layer_ducts[1], "monitor") is None
+    assert region(grid.layer_ducts[2], "monitor") is None
+    assert len(grid.regions(grid.layer_ducts[1])) == 1
+    assert len(grid.regions(grid.layer_ducts[2])) == 2
+    # A stretch from below meso_a to below meso_b passes through both of those regions
     start = grid.key(components[Reference("meso_a")].left_duct) + 1
     end = grid.key(components[Reference("meso_b")].left_duct) + 1
     assert grid.passes_under(grid.layer_ducts[2], start, end) == [
         region(grid.layer_ducts[2], "meso_a"),
-        set(),
         region(grid.layer_ducts[2], "meso_b"),
     ]
