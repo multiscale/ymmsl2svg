@@ -104,16 +104,13 @@ class TimelineBlock(SvgBlock):
         self.top_conduit_duct.route_conduits()
 
     def calc_size(self) -> None:
-        """Calculate the size of this timeline and everything in it.
+        """Calculate the width of this timeline and the size of everything in it.
 
         The heights of the timeline layers must be calculated first.
         """
         for item in self._iter_cd_and_components():
             item.calc_size()  # N.B. this includes the subtimelines (see ComponentBlock)
         self.width = sum(item.width for item in self._iter_cd_and_components())
-        self.height = self.layer.height + max(
-            (tl.height for tl in self.subtimelines), default=0
-        )
         self.top_conduit_duct.calc_size()
 
     def calc_position(self, x: float, y: float) -> None:

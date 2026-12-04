@@ -217,8 +217,6 @@ class HorizontalPortGroup(SvgBlock):
     def calc_position(self, x: float, y: float) -> None:
         """Position this group and its ports, along its bottom edge."""
         self.x, self.y = x, y
-        # The subtimeline may be lower than the bottom of this group (see
-        # ComponentBlock.calc_position): then the conduits extend up to the ports.
         port_y = self.y + self.height
         oi_offset, s_offset = self.subtimeline.top_conduit_duct.port_offsets(self)
         for ports, x0 in [
