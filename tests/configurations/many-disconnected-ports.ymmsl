@@ -1,0 +1,21 @@
+ymmsl_version: v0.2
+
+description: Test component with many O_I and S ports
+models:
+  test:
+    components:
+      disconnected:
+        description: Component with many disconnected O_I and S ports
+        ports:
+          timeline a:
+            o_i: a1 a2 a3
+            s: a4 a5 a6
+          timeline b:
+            o_i: b1 b2 b3
+            s: b4 b5 b6
+          timeline c:
+            o_i: c1 c2 c3
+            s: c4 c5 c6
+          timeline d:
+            o_i: d1 d2 d3
+            s: d4 d5 d6
