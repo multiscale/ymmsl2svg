@@ -209,31 +209,19 @@ class ConduitRoute:
         `end`."""
         x, y = start
         path: list[svg.PathData] = [svg.M(x, y)]
-
-        def move(new_x: float, new_y: float) -> None:
-            # Skip zero-length moves: with square line caps they would show as a stub.
-            # Merge moves in the same direction.
-            nonlocal x, y
-            if new_x != x:
-                if isinstance(path[-1], svg.H):
-                    path.pop()
-                path.append(svg.H(new_x))
-            if new_y != y:
-                if isinstance(path[-1], svg.V):
-                    path.pop()
-                path.append(svg.V(new_y))
-            x, y = new_x, new_y
-
         # Move along the lane of the previous duct to the lane of the next one
         for step in self.steps:
             pos = step.duct.lane_of(self.group).pos
             if step.duct.horizontal:
-                move(x, pos)
+                y = pos
             else:
-                move(pos, y)
+                x = pos
+            path.append(svg.L(x, y))
+        # Move along the last lane until level with the end port, then to the port
         if self.steps[-1].duct.horizontal:
-            move(end[0], y)
+            x = end[0]
         else:
-            move(x, end[1])
-        move(*end)
+            y = end[1]
+        path.append(svg.L(x, y))
+        path.append(svg.L(*end))
         return svg.Path(d=path, class_=["conduit"])
