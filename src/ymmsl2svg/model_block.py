@@ -101,14 +101,16 @@ class ModelBlock(SvgBlock):
             self.o_f_ports.sort(key=self._o_f_sort_key)
 
     def _o_f_sort_key(self, port: Port) -> tuple[int, ...]:
-        """Sort key for model O_F ports: the earliest component sending to the port."""
-        return min(
-            (
-                self.component_sort_keys.get(conduit.sending_component(), ())
-                for conduit in self.conduits_per_port[port.name]
-            ),
-            default=(),
-        )
+        """Sort key for model O_F ports: the component sending to the port.
+
+        Disconnected ports go first, like disconnected component ports (see
+        _output_cmp).
+        """
+        conduits = self.conduits_per_port[port.name]
+        if not conduits:  # disconnected port
+            return ()
+        assert len(conduits) == 1  # Only 1 conduit can connect to a model O_F port
+        return self.component_sort_keys.get(conduits[0].sending_component(), ())
 
     def _sorted_component_keys(self, conduits: list[Conduit]) -> list[tuple[int, ...]]:
         """Return sorted component keys of the conduit receivers."""
@@ -179,7 +181,7 @@ class ModelBlock(SvgBlock):
 
         self.timeline_layer.calc_size()
         self.timeline_block.calc_size()
-        self.timeline_layer.calc_position(margin, margin, self.timeline_block.width)
+        self.timeline_layer.calc_position(margin)
         self.timeline_block.calc_position(margin, margin)
 
         # Disconnected model ports are stacked below the lanes of the top duct

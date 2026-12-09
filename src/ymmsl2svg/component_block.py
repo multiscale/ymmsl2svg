@@ -138,7 +138,6 @@ class ComponentBlock(SvgBlock):
 
         # Make space for f_init and o_f ports
         self.width = self.component_width + 2 * settings.port_size
-        self.height = self.component_height + self.o_i_s_height
 
     def calc_position(self, x: float, y: float) -> None:
         """Position this component, its ports and its subtimelines.

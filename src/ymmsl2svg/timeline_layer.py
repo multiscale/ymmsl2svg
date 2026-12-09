@@ -49,7 +49,6 @@ class TimelineLayer:
 
     def calc_size(self) -> None:
         """Calculate the heights of this timeline layer and the layers below it."""
-        self.duct.calc_size()
         components = [c for tlb in self.timeline_blocks for c in tlb.components]
         self.component_height = max(
             (c.minimum_component_height for c in components), default=0
@@ -59,14 +58,12 @@ class TimelineLayer:
         if self._next_layer is not None:
             self._next_layer.calc_size()
 
-    def calc_position(self, x: float, y: float, width: float) -> None:
+    def calc_position(self, y: float) -> None:
         """Position the duct of this layer and of the layers below it.
 
         Args:
-            x: Left edge of the duct.
             y: Top of this layer, the next layer starts at its bottom.
-            width: Width of the duct, which spans the whole model.
         """
-        self.duct.x, self.duct.y, self.duct.width = x, y, width
+        self.duct.y = y
         if self._next_layer is not None:
-            self._next_layer.calc_position(x, y + self.height, width)
+            self._next_layer.calc_position(y + self.height)

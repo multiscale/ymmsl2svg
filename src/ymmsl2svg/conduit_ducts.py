@@ -23,7 +23,6 @@ from typing import Literal
 import svg
 from ymmsl.v0_2 import Conduit, Reference
 
-from ymmsl2svg.base import SvgBlock
 from ymmsl2svg.settings import settings
 
 Side = Literal["left", "right", "up", "down"]
@@ -90,12 +89,13 @@ class Lane:
         return start + self.offset
 
 
-class Duct(SvgBlock):
+class Duct:
     """Base class for ducts: a set of parallel lanes, each holding one or more conduit
     groups that don't overlap.
 
     Its width (VerticalDuct) or height (HorizontalDuct) is the number of lanes times
-    settings.lane_margin (see size).
+    settings.lane_margin (see size). Ducts are not drawn: only the position of their
+    lanes is needed, so they have no length.
     """
 
     horizontal: bool
@@ -108,7 +108,6 @@ class Duct(SvgBlock):
     group leaving its lane to this side crosses all lanes with a higher index."""
 
     def __init__(self) -> None:
-        super().__init__()
         self.lanes: list[Lane] = []
         """Lanes, from lane 0 on (see set_lanes)."""
         self.attachments: dict[ConduitGroup, list[Attachment]] = {}
@@ -146,15 +145,15 @@ class VerticalDuct(Duct):
     before = "left"
     after = "right"
 
-    def calc_size(self, height: float) -> None:
-        """Set the size of this duct: wide enough for all lanes, `height` high (from
-        the top duct of its timeline down to the bottom of the timeline)."""
-        self.width = self.size
-        self.height = height
+    def __init__(self) -> None:
+        super().__init__()
+        self.x: float = 0
+        """x-position of the left edge (set by TimelineBlock.calc_position)."""
 
-    def calc_position(self, x: float, y: float) -> None:
-        """Position this duct (and with it, its lanes)."""
-        self.x, self.y = x, y
+    @property
+    def width(self) -> float:
+        """Width of this duct: wide enough for all lanes."""
+        return self.size
 
 
 class HorizontalDuct(Duct):
@@ -169,10 +168,15 @@ class HorizontalDuct(Duct):
     before = "up"
     after = "down"
 
-    def calc_size(self) -> None:
-        """Set the height of this duct, the TimelineLayer sets the rest (see
-        TimelineLayer.calc_position)."""
-        self.height = self.size
+    def __init__(self) -> None:
+        super().__init__()
+        self.y: float = 0
+        """y-position of the top edge (set by TimelineLayer.calc_position)."""
+
+    @property
+    def height(self) -> float:
+        """Height of this duct: high enough for all lanes."""
+        return self.size
 
 
 @dataclass

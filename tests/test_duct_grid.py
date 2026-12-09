@@ -88,21 +88,16 @@ def crossing(grid: DuctGrid, layer_duct: HorizontalDuct) -> list[VerticalDuct]:
 
 
 def check_layer_ducts(block: ModelBlock) -> None:
-    """Each layer duct spans the model, and is crossed by the vertical ducts above it
-    that reach down to it, from the left to the right of the model. Its regions are
-    each between two of those."""
+    """Each layer duct is crossed by the vertical ducts above it that reach down to it,
+    from the left to the right of the model. Its regions are each between two of
+    those."""
     grid = block.router.grid
     root = block.timeline_block
-    for layer_duct in grid.layer_ducts:
-        assert (layer_duct.x, layer_duct.width) == (root.x, root.width)
     for layer_duct in grid.layer_ducts[1:]:
         ducts = crossing(grid, layer_duct)
         assert ducts == sorted(ducts, key=grid.key)
         assert ducts[0] is root.vertical_ducts[0]
         assert ducts[-1] is root.vertical_ducts[-1]
-        for duct in ducts:
-            assert duct.y < layer_duct.y
-            assert layer_duct.y + layer_duct.height <= duct.y + duct.height
         keys = [grid.key(d) for d in ducts]
         for left, right, _ in grid.regions(layer_duct):
             assert right == keys[keys.index(left) + 1]
