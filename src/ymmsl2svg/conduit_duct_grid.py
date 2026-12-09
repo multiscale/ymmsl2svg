@@ -28,12 +28,19 @@ if TYPE_CHECKING:
     from ymmsl2svg.timeline_block import TimelineBlock
 
 
+VERTICAL_DUCT_LEVEL = 2 * 10**6
+"""Difference between the attachment keys in a vertical duct of the ports of components
+one timeline level apart (see ConduitRouter._side_port_ducts). Larger than twice the
+number of ports on one side of a component, so the ports of different levels don't
+mix."""
+
+
 def layer_duct_key(levels: int) -> int:
     """Attachment key in a vertical duct where it meets the horizontal duct `levels`
-    layers below its timeline: below the ports of components `levels - 1` levels deeper,
-    and above those of components `levels` levels deeper (see
+    layers below its timeline: halfway between the ports of components `levels - 1`
+    levels deeper and those of components `levels` levels deeper (see
     ConduitRouter._side_port_ducts). For 0, that is its top end."""
-    return (2 * levels - 1) * 10**6
+    return levels * VERTICAL_DUCT_LEVEL - VERTICAL_DUCT_LEVEL // 2
 
 
 VERTICAL_DUCT_TOP = layer_duct_key(0)

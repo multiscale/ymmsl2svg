@@ -32,7 +32,11 @@ from typing import TYPE_CHECKING
 import svg
 from ymmsl.v0_2 import Conduit, Operator, Reference
 
-from ymmsl2svg.conduit_duct_grid import VERTICAL_DUCT_TOP, DuctGrid
+from ymmsl2svg.conduit_duct_grid import (
+    VERTICAL_DUCT_LEVEL,
+    VERTICAL_DUCT_TOP,
+    DuctGrid,
+)
 from ymmsl2svg.conduit_ducts import (
     Attachment,
     ConduitGroup,
@@ -47,12 +51,6 @@ from ymmsl2svg.settings import settings
 
 if TYPE_CHECKING:
     from ymmsl2svg.model_block import ModelBlock
-
-VERTICAL_DUCT_LEVEL = 2 * 10**6
-"""Difference between the attachment keys in a vertical duct of the ports of components
-one timeline level apart (see _side_port_ducts). The layer ducts that cross the vertical
-duct are in between (see layer_duct_key)."""
-
 
 class ConduitRouter:
     """Routes all conduits of a model over the grid of ducts (steps 1-5 in the module
