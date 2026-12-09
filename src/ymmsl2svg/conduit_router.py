@@ -155,7 +155,7 @@ class ConduitRouter:
         self.ducts = sorted(ducts, key=self._assignment_order)
         """All ducts that conduits go through."""
         for duct in self.ducts:
-            pinned = self._model_port_lanes() if duct is self._root_top_duct else []
+            pinned = self._model_port_lanes() if duct is self._root_top_duct else {}
             LaneAssigner(duct, pinned).assign()
         self._align_ports()
 
@@ -163,18 +163,16 @@ class ConduitRouter:
     def _root_top_duct(self) -> HorizontalDuct:
         return self.model_block.top_duct
 
-    def _model_port_lanes(self) -> list[tuple[ConduitGroup, int]]:
+    def _model_port_lanes(self) -> dict[ConduitGroup, int]:
         """Lanes of the root top duct to pin the groups of the model ports to: the k-th
         F_INIT and the k-th O_F port of the model prefer lane k (see
         _model_port_ducts)."""
         model_block = self.model_block
-        pinned = []
+        pinned: dict[ConduitGroup, int] = {}
         for ports in (model_block.f_init_ports, model_block.o_f_ports):
             connected = [p for p in ports if p.name in self._model_port_groups]
             for index, port in enumerate(connected):
-                group = self._model_port_groups[port.name]
-                if group not in {n for n, _ in pinned}:
-                    pinned.append((group, index))
+                pinned.setdefault(self._model_port_groups[port.name], index)
         return pinned
 
     def _assignment_order(self, duct: Duct) -> tuple[int, bool, int]:
@@ -386,17 +384,17 @@ class LaneAssigner:
     pass through it (step 4 in the module docs)."""
 
     def __init__(
-        self, duct: Duct, pinned: list[tuple[ConduitGroup, int]] | None = None
+        self, duct: Duct, pinned: dict[ConduitGroup, int] | None = None
     ) -> None:
         """Create a lane assigner for `duct`.
 
         Args:
             duct: Duct to assign the lanes of.
-            pinned: (group, lane index) for groups whose lane is fixed, in order of
+            pinned: Lane index of each group whose lane is fixed, in order of
                 priority.
         """
         self.duct = duct
-        self._pinned = pinned or []
+        self._pinned = pinned or {}
         """Groups whose lane is fixed, see assign."""
         self._spans: dict[ConduitGroup, tuple[tuple[int, int], tuple[int, int]]] = {}
         """Cache for _span."""
@@ -414,7 +412,7 @@ class LaneAssigner:
         long as that doesn't add crossings (see _merge).
         """
         pinned_lanes: list[list[ConduitGroup]] = []
-        for group, index in self._pinned:
+        for group, index in self._pinned.items():
             while index < len(pinned_lanes) and self._overlap(
                 pinned_lanes[index], [group]
             ):
