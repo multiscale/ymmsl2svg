@@ -27,7 +27,7 @@ step 7:
 import heapq
 import itertools
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import svg
 from ymmsl.v0_2 import Conduit, Operator, Reference
@@ -52,6 +52,52 @@ from ymmsl2svg.settings import settings
 if TYPE_CHECKING:
     from ymmsl2svg.model_block import ModelBlock
 
+
+class RouteItem(NamedTuple):
+    """Item on the heap of ConduitRouter._find_path: a route that ends in a duct,
+    either where it entered it (partial) or at a target (complete).
+
+    Items compare by bends, then travel, then count.
+    """
+
+    bends: int
+    """Number of times this route bends."""
+    travel: int
+    """Horizontal distance (in attachment keys) travelled by this route."""
+    count: int
+    """Tie breaker, so ducts are never compared."""
+    duct: Duct
+    """Duct that this route currently ends in."""
+    entry: Attachment
+    """Where this route entered its current duct."""
+    previous: "tuple[RouteItem, Attachment] | None"
+    """Previous item and the exit from its duct, None for the first duct."""
+    exit: Attachment | None = None
+    """Where this route leaves its current duct at a target, None for a partial
+    route."""
+
+    def goes_through(self, duct: Duct) -> bool:
+        """Whether this route goes through `duct`."""
+        item = self
+        while item.duct is not duct:
+            if item.previous is None:
+                return False
+            item = item.previous[0]
+        return True
+
+    def steps(self) -> list[Step]:
+        """The steps of this complete route, from start to target."""
+        assert self.exit is not None
+        steps = [Step(self.duct, self.entry, self.exit)]
+        previous = self.previous
+        while previous is not None:
+            item, exit = previous
+            steps.append(Step(item.duct, item.entry, exit))
+            previous = item.previous
+        steps.reverse()
+        return steps
+
+
 class ConduitRouter:
     """Routes all conduits of a model over the grid of ducts (steps 1-5 in the module
     docs)."""
@@ -62,8 +108,13 @@ class ConduitRouter:
         """Grid of ducts that the conduits are routed over."""
 
         self.routes: list[ConduitRoute] = []
-        self._model_port_groups: dict[Reference, ConduitGroup] = {}
-        """Group of the conduits of each connected model port."""
+        self._model_port_groups: dict[Reference, ConduitGroup] = {
+            port.name: conduits[0].sender
+            for port in model_block.f_init_ports + model_block.o_f_ports
+            if (conduits := model_block.conduits_per_port[port.name])
+        }
+        """Group of the conduits of each connected F_INIT or O_F model port: the sender
+        of its conduits (the port itself for an F_INIT port)."""
 
         # Find the route of each conduit through the ducts (steps 2-3), and register
         # where its group enters and leaves each duct. Lanes are assigned below, once
@@ -74,12 +125,6 @@ class ConduitRouter:
             if not starts or not targets:
                 continue  # Model S or O_I port, not supported
             group = conduit.sender
-            for sending in (True, False):
-                if self._port(conduit, sending) is None:
-                    name = (
-                        conduit.sending_port() if sending else conduit.receiving_port()
-                    )
-                    self._model_port_groups.setdefault(name, group)
             steps = self._find_path(conduit, starts, targets)
             for step in steps:
                 step.duct.attach(group, step.entry)
@@ -109,10 +154,10 @@ class ConduitRouter:
         model_block = self.model_block
         pinned = []
         for ports in (model_block.f_init_ports, model_block.o_f_ports):
-            connected = [p for p in ports if model_block.conduits_per_port[p.name]]
+            connected = [p for p in ports if p.name in self._model_port_groups]
             for index, port in enumerate(connected):
-                group = self._model_port_groups.get(port.name)
-                if group is not None and group not in {n for n, _ in pinned}:
+                group = self._model_port_groups[port.name]
+                if group not in {n for n, _ in pinned}:
                     pinned.append((group, index))
         return pinned
 
@@ -171,7 +216,10 @@ class ConduitRouter:
         f_init = port.operator is Operator.F_INIT
         side: Side = "right" if f_init else "left"
         ports = port.group.ports(port.operator)
-        # Centred around 0, in steps of 2 so the keys are integers
+        # Offset of the port from the middle of the component, in half port margins
+        # (as placed by VerticalPortGroup.calc_position), so that the ports of the
+        # components on both sides of the duct sort by height. Doubled so the keys are
+        # integers.
         key = 2 * ports.index(port) - (len(ports) - 1)
         component = port.component
         ends: list[tuple[Duct, Attachment]] = []
@@ -240,36 +288,36 @@ class ConduitRouter:
 
         A path goes through each duct at most once, as its group has one lane per duct.
         """
-        counter = itertools.count()  # Tie breaker, so ducts are never compared
-        # Heap items: (bends, travel, counter, duct, entry, previous). previous is
-        # (previous item, exit from its duct). duct is None for a complete path.
-        heap: list = []
+        counter = itertools.count()
+        heap: list[RouteItem] = []
         for duct, entry in starts:
-            heapq.heappush(heap, (1, 0, next(counter), duct, entry, None))
+            heapq.heappush(heap, RouteItem(1, 0, next(counter), duct, entry, None))
         done: set[tuple[Duct, Attachment]] = set()
         while heap:
             item = heapq.heappop(heap)
-            bends, travel, _, duct, entry, _ = item
-            if duct is None:
-                return self._unwind(item)
+            if item.exit is not None:
+                steps = item.steps()
+                self._set_junction_sides(steps)
+                return steps
+            duct, entry = item.duct, item.entry
             if (duct, entry) in done:
                 continue
             done.add((duct, entry))
             if duct in targets and self._allowed(duct, entry, targets[duct], conduit):
                 exit = targets[duct]
-                travel_end = travel + self._travel(duct, entry, exit)
+                travel = item.travel + self._travel(duct, entry, exit)
                 heapq.heappush(
-                    heap, (bends, travel_end, next(counter), None, None, (item, exit))
+                    heap, item._replace(travel=travel, count=next(counter), exit=exit)
                 )
             for exit, neighbour, neighbour_entry in self.grid.links(duct):
-                if self._allowed(duct, entry, exit, conduit) and not self._on_path(
-                    item, neighbour
+                if self._allowed(duct, entry, exit, conduit) and not item.goes_through(
+                    neighbour
                 ):
                     heapq.heappush(
                         heap,
-                        (
-                            bends + 1,
-                            travel + self._travel(duct, entry, exit),
+                        RouteItem(
+                            item.bends + 1,
+                            item.travel + self._travel(duct, entry, exit),
                             next(counter),
                             neighbour,
                             neighbour_entry,
@@ -277,28 +325,6 @@ class ConduitRouter:
                         ),
                     )
         raise RuntimeError(f"Could not find a route for conduit {conduit}")
-
-    @staticmethod
-    def _on_path(item: tuple, duct: Duct) -> bool:
-        """Whether the path of a heap item of _find_path goes through `duct`."""
-        while True:
-            if item[3] is duct:
-                return True
-            if item[5] is None:
-                return False
-            item = item[5][0]
-
-    def _unwind(self, item: tuple) -> list[Step]:
-        """Get the steps of a complete path found by _find_path."""
-        steps = []
-        previous = item[5]
-        while previous is not None:
-            item, exit = previous
-            steps.append(Step(item[3], item[4], exit))
-            previous = item[5]
-        steps.reverse()
-        self._set_junction_sides(steps)
-        return steps
 
     @classmethod
     def _set_junction_sides(cls, steps: list[Step]) -> None:
