@@ -170,9 +170,6 @@ class HorizontalPortGroup(SvgBlock):
         """O_I ports, from left to right."""
         self.s_ports: list[PortBlock] = []
         """S ports, from left to right."""
-        self.left_overhang: float = 0
-        """How far the S ports stick out beyond the left edge of the subtimeline (see
-        calc_size)."""
 
     @property
     def name(self) -> Reference:
@@ -213,36 +210,33 @@ class HorizontalPortGroup(SvgBlock):
         return settings.port_size
 
     def calc_size(self) -> None:
-        """Calculate the size: as wide as the subtimeline, plus room for the ports that
-        stick out beyond it.
+        """Calculate the size: as wide as the subtimeline, and wide enough for all
+        ports side by side.
 
-        The ports that are not above a lane go next to the first and last vertical duct
-        of the subtimeline (see calc_position). When the subtimeline is too narrow for
-        them, e.g. when it has no components, they stick out beyond its edges.
+        The latter matters when the subtimeline has no components: then all its ports
+        are disconnected, and the subtimeline has no width.
 
-        The subtimeline's size and the lanes of its vertical ducts must be calculated
-        first.
+        The subtimeline's size must be calculated first.
         """
-        lane_margin = settings.lane_margin
-        subtl_width = self.subtimeline.width
-        first = self.subtimeline.vertical_ducts[0]
-        last = self.subtimeline.vertical_ducts[-1]
-        n_o_i = sum(port.lane is None for port in self.o_i_ports)
-        n_s = sum(port.lane is None for port in self.s_ports)
-        o_i_right = first.width + n_o_i * lane_margin
-        s_left = subtl_width - last.width - n_s * lane_margin
-        self.left_overhang = max(0, -s_left)
-        right_overhang = max(0, o_i_right - subtl_width)
-        self.width = self.left_overhang + subtl_width + right_overhang
+        num_ports = len(self.o_i_ports) + len(self.s_ports)
+        self.width = max(self.subtimeline.width, num_ports * settings.lane_margin)
         self.height = self.minimum_height
 
     def calc_position(self, x: float, y: float) -> None:
         """Position this group and its ports, along its bottom edge.
 
-        The subtimeline must be positioned first, left_overhang to the right of x.
+        The subtimeline must be positioned first.
         """
         self.x, self.y = x, y
         port_y = self.y + self.height
+        if not self.subtimeline.components:
+            # All ports are disconnected: put them side by side, O_I ports first (as
+            # below)
+            port_x = self.x + settings.lane_margin / 2
+            for port in self.o_i_ports + self.s_ports:
+                port.x, port.y = port_x, port_y
+                port_x += settings.lane_margin
+            return
         # A port whose conduits go straight down (O_I) or up (S) to a vertical duct of
         # the subtimeline is placed above its lane in that duct. The other O_I ports go
         # to the right of the first vertical duct, the other S ports to the left of the

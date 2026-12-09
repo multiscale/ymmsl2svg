@@ -156,11 +156,11 @@ class ComponentBlock(SvgBlock):
 
         # The subtimelines go side by side, left to right, centered below the
         # component. The O_I and S ports for each subtimeline go right below the
-        # component, above the subtimeline. A port group may stick out beyond its
-        # subtimeline, so the groups are placed side by side, each with its subtimeline
-        # inside. The subtimelines are aligned with the next timeline layer, so they
-        # may be lower than the bottom of the port group: the conduits then extend up to
-        # the ports.
+        # component, above the subtimeline. A port group may be wider than its
+        # subtimeline (when that has no components), so the groups are placed side by
+        # side, each with its subtimeline at its left edge. The subtimelines are aligned
+        # with the next timeline layer, so they may be lower than the bottom of the port
+        # group: the conduits then extend up to the ports.
         subtimelines_width = sum(group.width for group in self.o_i_s_groups)
         x = self.component_x + (self.component_width - subtimelines_width) / 2
         subtimeline_y = (
@@ -171,7 +171,7 @@ class ComponentBlock(SvgBlock):
         for subtl, group in zip(self.subtimelines, self.o_i_s_groups, strict=True):
             # The vertical ducts of the subtimeline must be positioned before the
             # port group, which puts its ports above their lanes.
-            subtl.calc_position(x + group.left_overhang, subtimeline_y)
+            subtl.calc_position(x, subtimeline_y)
             group.calc_position(x, self.y + self.component_height)
             x += group.width
 
