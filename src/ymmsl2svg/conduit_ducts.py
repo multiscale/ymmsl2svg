@@ -57,7 +57,7 @@ class Attachment:
     side: Side | None
     """Side the group leaves its lane to, None if it continues along the lane out of the
     end of the duct. At a junction between two ducts, the sides depend on the route, so
-    they are set once it is found (see ConduitRouter._set_junction_sides)."""
+    they are set once it is found (see RouteItem.steps in conduit_router)."""
     via: "Duct | None" = None
     """Duct that the group goes into here, if the order of its lanes refines the order
     of the attachments: the lanes of a vertical duct below a horizontal duct, or of a
@@ -144,11 +144,8 @@ class VerticalDuct(Duct):
     horizontal = False
     before = "left"
     after = "right"
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.x: float = 0
-        """x-position of the left edge (set by TimelineBlock.calc_position)."""
+    x: float = 0
+    """x-position of the left edge (set by TimelineBlock.calc_position)."""
 
     @property
     def width(self) -> float:
@@ -167,11 +164,8 @@ class HorizontalDuct(Duct):
     horizontal = True
     before = "up"
     after = "down"
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.y: float = 0
-        """y-position of the top edge (set by TimelineLayer.calc_position)."""
+    y: float = 0
+    """y-position of the top edge (set by TimelineLayer.calc_position)."""
 
     @property
     def height(self) -> float:

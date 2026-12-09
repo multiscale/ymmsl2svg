@@ -95,7 +95,25 @@ class RouteItem(NamedTuple):
             steps.append(Step(item.duct, item.entry, exit))
             previous = item.previous
         steps.reverse()
+        for first, second in itertools.pairwise(steps):
+            exit, entry = first.exit, second.entry
+            first.exit = _turn(exit, entry, second.exit, second.duct)
+            second.entry = _turn(entry, exit, first.entry, first.duct)
         return steps
+
+
+def _turn(
+    attachment: Attachment, point: Attachment, other: Attachment, duct: Duct
+) -> Attachment:
+    """`attachment` with the side towards `other` from `point` in the next (or
+    previous) duct `duct`."""
+    if attachment.key == VERTICAL_DUCT_TOP:
+        return attachment
+    if duct.horizontal:
+        side: Side = "left" if other.key < point.key else "right"
+    else:
+        side = "up" if other.key < point.key else "down"
+    return replace(attachment, side=side)
 
 
 class ConduitRouter:
@@ -120,12 +138,10 @@ class ConduitRouter:
         # where its group enters and leaves each duct. Lanes are assigned below, once
         # all groups passing through a duct are known.
         for conduit in model_block.model.conduits:
-            starts = self._port_ducts(conduit, sending=True)
-            targets = dict(self._port_ducts(conduit, sending=False))
-            if not starts or not targets:
+            steps = self._find_path(conduit)
+            if not steps:
                 continue  # Model S or O_I port, not supported
             group = conduit.sender
-            steps = self._find_path(conduit, starts, targets)
             for step in steps:
                 step.duct.attach(group, step.entry)
                 step.duct.attach(group, step.exit)
@@ -216,10 +232,8 @@ class ConduitRouter:
         f_init = port.operator is Operator.F_INIT
         side: Side = "right" if f_init else "left"
         ports = port.group.ports(port.operator)
-        # Offset of the port from the middle of the component, in half port margins
-        # (as placed by VerticalPortGroup.calc_position), so that the ports of the
-        # components on both sides of the duct sort by height. Doubled so the keys are
-        # integers.
+        # Height relative to the middle of the component, so that the ports of the
+        # components on both sides of the duct sort by height
         key = 2 * ports.index(port) - (len(ports) - 1)
         component = port.component
         ends: list[tuple[Duct, Attachment]] = []
@@ -277,17 +291,18 @@ class ConduitRouter:
         """Horizontal distance travelled through a duct."""
         return abs(exit.key - entry.key) if duct.horizontal else 0
 
-    def _find_path(
-        self,
-        conduit: Conduit,
-        starts: list[tuple[Duct, Attachment]],
-        targets: dict[Duct, Attachment],
-    ) -> list[Step]:
-        """Find the path with the fewest bends (then the shortest horizontally) from
-        one of the `starts` to one of the `targets` (Dijkstra's algorithm).
+    def _find_path(self, conduit: Conduit) -> list[Step]:
+        """Find the path of a conduit with the fewest bends (then the shortest
+        horizontally) from one of the ducts its sending port connects to, to one of
+        those its receiving port connects to (Dijkstra's algorithm).
 
         A path goes through each duct at most once, as its group has one lane per duct.
+        Empty if the conduit is connected to a model S or O_I port (not supported).
         """
+        starts = self._port_ducts(conduit, sending=True)
+        targets = dict(self._port_ducts(conduit, sending=False))
+        if not starts or not targets:
+            return []
         counter = itertools.count()
         heap: list[RouteItem] = []
         for duct, entry in starts:
@@ -296,9 +311,7 @@ class ConduitRouter:
         while heap:
             item = heapq.heappop(heap)
             if item.exit is not None:
-                steps = item.steps()
-                self._set_junction_sides(steps)
-                return steps
+                return item.steps()
             duct, entry = item.duct, item.entry
             if (duct, entry) in done:
                 continue
@@ -325,37 +338,6 @@ class ConduitRouter:
                         ),
                     )
         raise RuntimeError(f"Could not find a route for conduit {conduit}")
-
-    @classmethod
-    def _set_junction_sides(cls, steps: list[Step]) -> None:
-        """Set the sides of the attachments where a path goes from one duct into the
-        next (always from a horizontal into a vertical duct, or the other way around).
-
-        In the horizontal duct, the path leaves its lane up or down, depending on the
-        direction it goes on in the vertical duct. In the vertical duct, it leaves its
-        lane to the left or right, depending on where it comes from or goes to in the
-        horizontal duct. Except at the top end of the vertical duct: there it continues
-        out of the end of its lane, and the lanes of the horizontal duct follow those
-        of the vertical duct (see DuctGrid._link).
-        """
-        for first, second in itertools.pairwise(steps):
-            exit, entry = first.exit, second.entry
-            first.exit = cls._turn(exit, entry, second.exit, second.duct)
-            second.entry = cls._turn(entry, exit, first.entry, first.duct)
-
-    @staticmethod
-    def _turn(
-        attachment: Attachment, point: Attachment, other: Attachment, duct: Duct
-    ) -> Attachment:
-        """`attachment` with the side towards `other` from `point` in the next (or
-        previous) duct `duct`."""
-        if attachment.key == VERTICAL_DUCT_TOP:
-            return attachment
-        if duct.horizontal:
-            side: Side = "left" if other.key < point.key else "right"
-        else:
-            side = "up" if other.key < point.key else "down"
-        return replace(attachment, side=side)
 
     def _align_ports(self) -> None:
         """Put O_I and S ports above the lane of the vertical duct that they connect

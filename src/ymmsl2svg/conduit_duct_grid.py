@@ -145,7 +145,7 @@ class DuctGrid:
         """Connect each horizontal duct to the vertical ducts that meet it.
 
         The sides of the attachments depend on the direction that a route goes on, so
-        they are left open here (see ConduitRouter._set_junction_sides). Lanes are
+        they are left open here (see RouteItem.steps in conduit_router). Lanes are
         assigned first in a vertical duct at its top end, and in a horizontal duct
         where a vertical duct crosses it (see ConduitRouter._assignment_order), so that
         duct refines the order in the other (see Attachment.via).
