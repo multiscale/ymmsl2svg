@@ -1,5 +1,7 @@
 from typing import TYPE_CHECKING
 
+from ymmsl2svg.conduit_ducts import HorizontalDuct
+
 if TYPE_CHECKING:
     from ymmsl2svg.timeline_block import TimelineBlock
 
@@ -12,9 +14,10 @@ class TimelineLayer:
     def __init__(self) -> None:
         self._next_layer: TimelineLayer | None = None
         self.timeline_blocks: list[TimelineBlock] = []
+        self.duct = HorizontalDuct()
+        """Horizontal duct across the whole model at the top of this layer: the top duct
+        of all its timelines (see conduit_duct_grid)."""
 
-        self.conduitduct_height: float = 0
-        """Height of the tallest top conduit duct in this layer."""
         self.component_height: float = 0
         """Height of the tallest component rectangle in this layer."""
         self.port_group_height: float = 0
@@ -22,11 +25,11 @@ class TimelineLayer:
 
     @property
     def height(self) -> float:
-        """Height of this layer: the top conduit duct, components and O_I/S ports.
+        """Height of this layer: the top duct, components and O_I/S ports.
 
         The timelines in the next layer are placed directly below this height.
         """
-        return self.conduitduct_height + self.component_height + self.port_group_height
+        return self.duct.height + self.component_height + self.port_group_height
 
     @property
     def total_height(self) -> float:
@@ -46,10 +49,6 @@ class TimelineLayer:
 
     def calc_size(self) -> None:
         """Calculate the heights of this timeline layer and the layers below it."""
-        self.conduitduct_height = max(
-            (tlb.top_conduit_duct.minimum_height for tlb in self.timeline_blocks),
-            default=0,
-        )
         components = [c for tlb in self.timeline_blocks for c in tlb.components]
         self.component_height = max(
             (c.minimum_component_height for c in components), default=0
@@ -58,3 +57,13 @@ class TimelineLayer:
 
         if self._next_layer is not None:
             self._next_layer.calc_size()
+
+    def calc_position(self, y: float) -> None:
+        """Position the duct of this layer and of the layers below it.
+
+        Args:
+            y: Top of this layer, the next layer starts at its bottom.
+        """
+        self.duct.y = y
+        if self._next_layer is not None:
+            self._next_layer.calc_position(y + self.height)
