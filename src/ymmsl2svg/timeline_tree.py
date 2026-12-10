@@ -15,10 +15,6 @@ from ymmsl.v0_2.timeline_resolver import TimelineChecker
 
 def build_timeline_tree(model: Model) -> "TimelineTree":
     """Build the tree of all timelines of a model and return its root."""
-    if model.matching_timelines:
-        raise NotImplementedError(
-            "Visualization of matching timelines is not yet implemented."
-        )
     checker = check_timelines(model)
     root = TimelineTree(Timeline(":"), None)
 
