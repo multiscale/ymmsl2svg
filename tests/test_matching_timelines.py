@@ -9,7 +9,7 @@ import svg
 import ymmsl
 from ymmsl.v0_2 import Configuration, Operator, Reference
 
-from ymmsl2svg.conduit_ducts import ConduitRoute, HorizontalDuct
+from ymmsl2svg.conduit_ducts import ConduitRoute, HorizontalDuct, VerticalDuct
 from ymmsl2svg.model_block import ModelBlock
 from ymmsl2svg.port_groups import PortBlock
 from ymmsl2svg.settings import settings
@@ -23,6 +23,7 @@ INTERACT_COUSINS = test_ymmsl_folder / "interact-cousins-between.ymmsl"
 INTERACT_TWO_PAIRS = test_ymmsl_folder / "interact-two-pairs.ymmsl"
 INTERACT_THREE_WAY = test_ymmsl_folder / "interact-three-way.ymmsl"
 INTERACT_THREE_WAY_SPLIT = test_ymmsl_folder / "interact-three-way-split.ymmsl"
+INTERACT_FILTERED_DEPTH = test_ymmsl_folder / "interact-filtered-depth.ymmsl"
 
 
 def load_model(source: Path):
@@ -198,6 +199,9 @@ MINIMAL_CROSSINGS = [
     (INTERACT_TWO_PAIRS, 0),
     # With a timeline per side, center is a timeline bridge: the pairs nest per side.
     (INTERACT_THREE_WAY_SPLIT, 0),
+    # Both conduits take the same (outermost) vertical duct between the layers, so
+    # their lanes can nest (see RouteItem.depth).
+    (INTERACT_FILTERED_DEPTH, 0),
     # center has one timeline for both sides, with all its O_I ports at its left end
     # and its S ports at its right end. So the bracket from west to center starts
     # left of, and ends inside, the bracket from center to east: they cross once.
@@ -225,3 +229,23 @@ def test_minimal_crossings_any_conduit_order() -> None:
     for permutation in itertools.permutations(list(model.conduits)):
         model.conduits = list(permutation)
         assert interact_crossings(ModelBlock(model)) == 0
+
+
+def test_filtered_conduit_between_layers() -> None:
+    """With filters, an interact conduit connects ports in different layers, through a
+    vertical duct between them. Both directions take the same one, the outermost."""
+    block = ModelBlock(load_model(INTERACT_FILTERED_DEPTH))
+    grid = block.router.grid
+    routes = interact_routes(block)
+    assert len(routes) == 2
+    for route in routes:
+        ducts = [step.duct for step in route.steps]
+        assert [type(duct) for duct in ducts] == [
+            HorizontalDuct,
+            VerticalDuct,
+            HorizontalDuct,
+        ]
+        assert grid.depth(ducts[0]) != grid.depth(ducts[-1])
+    vertical_ducts = {route.steps[1].duct for route in routes}
+    assert len(vertical_ducts) == 1
+    assert grid.depth(vertical_ducts.pop()) == 0
