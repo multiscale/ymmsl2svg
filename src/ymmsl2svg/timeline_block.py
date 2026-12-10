@@ -21,6 +21,10 @@ class TimelineBlock(SvgBlock):
         super().__init__()
 
         self.tree = tree
+        if len(tree.parent_components) > 1:
+            raise NotImplementedError(
+                "Visualization for interact coupling is not yet implemented."
+            )
         self.layer = layer
         layer.add(self)
 
