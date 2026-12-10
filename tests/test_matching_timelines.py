@@ -22,7 +22,7 @@ MULTIPLE_SUBTIMELINES = test_ymmsl_folder / "interact-multiple-subtimelines.ymms
 INTERACT_COUSINS = test_ymmsl_folder / "interact-cousins-between.ymmsl"
 INTERACT_TWO_PAIRS = test_ymmsl_folder / "interact-two-pairs.ymmsl"
 INTERACT_THREE_WAY = test_ymmsl_folder / "interact-three-way.ymmsl"
-INTERACT_THREE_WAY_SPLIT = test_ymmsl_folder / "interact-three-way-split.ymmsl"
+BRIDGE_IN_ORDER = test_ymmsl_folder / "timescale-bridge-in-order.ymmsl"
 INTERACT_FILTERED_DEPTH = test_ymmsl_folder / "interact-filtered-depth.ymmsl"
 
 
@@ -121,7 +121,7 @@ INTERACT = [
     INTERACT_COUSINS,
     INTERACT_TWO_PAIRS,
     INTERACT_THREE_WAY,
-    INTERACT_THREE_WAY_SPLIT,
+    BRIDGE_IN_ORDER,
     MULTIPLE_SUBTIMELINES,
 ]
 
@@ -197,8 +197,8 @@ MINIMAL_CROSSINGS = [
     (INTERACT_DISPATCH, 0),
     (INTERACT_COUSINS, 0),
     (INTERACT_TWO_PAIRS, 0),
-    # With a timeline per side, center is a timeline bridge: the pairs nest per side.
-    (INTERACT_THREE_WAY_SPLIT, 0),
+    # A timeline bridge: the pairs nest per side.
+    (BRIDGE_IN_ORDER, 0),
     # Both conduits take the same (outermost) vertical duct between the layers, so
     # their lanes can nest (see RouteItem.depth).
     (INTERACT_FILTERED_DEPTH, 0),
@@ -249,3 +249,12 @@ def test_filtered_conduit_between_layers() -> None:
     vertical_ducts = {route.steps[1].duct for route in routes}
     assert len(vertical_ducts) == 1
     assert grid.depth(vertical_ducts.pop()) == 0
+
+
+def test_bridge_pairs_share_lanes() -> None:
+    """The interact pairs on either side of a timeline bridge don't overlap, so they
+    share lanes: 2 lanes for 4 conduits (see LaneAssigner._merge)."""
+    block = ModelBlock(load_model(BRIDGE_IN_ORDER))
+    ducts = {step.duct for route in interact_routes(block) for step in route.steps}
+    assert len(ducts) == 1
+    assert len(ducts.pop().lanes) == 2

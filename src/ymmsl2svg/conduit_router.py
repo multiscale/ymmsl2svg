@@ -472,25 +472,27 @@ class LaneAssigner:
 
         The groups of a lane move into the first lane (from the start) that they don't
         overlap with, if that doesn't add crossings (see _merge_delta). The first
-        `fixed` lanes stay where they are.
+        `fixed` lanes stay where they are. Groups first only move into an earlier
+        lane, so that a move into a later lane can't block a better merge.
         """
-        merged = True
-        while merged:
-            merged = False
-            for j in range(fixed, len(lanes)):
-                for i in range(len(lanes)):
-                    if i == j or self._overlap(lanes[i], lanes[j]):
-                        continue
-                    if self._merge_delta(lanes, i, j) <= 0:
-                        lanes = [
-                            lane + lanes[j] if k == i else lane
-                            for k, lane in enumerate(lanes)
-                            if k != j
-                        ]
-                        merged = True
+        for upward in (True, False):
+            merged = True
+            while merged:
+                merged = False
+                for j in range(fixed, len(lanes)):
+                    for i in range(j) if upward else range(len(lanes)):
+                        if i == j or self._overlap(lanes[i], lanes[j]):
+                            continue
+                        if self._merge_delta(lanes, i, j) <= 0:
+                            lanes = [
+                                lane + lanes[j] if k == i else lane
+                                for k, lane in enumerate(lanes)
+                                if k != j
+                            ]
+                            merged = True
+                            break
+                    if merged:
                         break
-                if merged:
-                    break
         return lanes
 
     def _merge_delta(self, lanes: list[list[ConduitGroup]], i: int, j: int) -> int:
