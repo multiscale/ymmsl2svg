@@ -1,0 +1,40 @@
+ymmsl_version: v0.2
+description: >-
+  A component with several subtimelines: one coupled to a matching timeline, one
+  with a conduit to itself, one with a micro model, and one disconnected
+models:
+  multiple_subtimelines:
+    components:
+      component_with_several_subtimelines:
+        description: Component whose subtimelines share its width
+        ports:
+          timeline couple:
+            o_i: couple_out
+            s: couple_in
+          timeline own:
+            o_i: own_out
+            s: own_in
+          timeline sub:
+            o_i: sub_out
+            s: sub_in
+          timeline spare:
+            o_i: spare_out
+            s: spare_in
+      micro:
+        description: Micro model in the subtimeline sub
+        ports:
+          f_init: init
+          o_f: final
+      partner:
+        description: Interact coupled to the subtimeline couple
+        ports:
+          o_i: out
+          s: in
+    matching_timelines:
+      partner: component_with_several_subtimelines.couple
+    conduits:
+      component_with_several_subtimelines.couple_out: partner.in
+      partner.out: component_with_several_subtimelines.couple_in
+      component_with_several_subtimelines.own_out: component_with_several_subtimelines.own_in
+      component_with_several_subtimelines.sub_out: micro.init
+      micro.final: component_with_several_subtimelines.sub_in
