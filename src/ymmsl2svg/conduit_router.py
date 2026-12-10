@@ -33,7 +33,7 @@ import svg
 from ymmsl.v0_2 import Conduit, Operator, Reference
 
 from ymmsl2svg.conduit_duct_grid import (
-    VERTICAL_DUCT_LEVEL,
+    KEY_STEP,
     VERTICAL_DUCT_TOP,
     DuctGrid,
 )
@@ -212,6 +212,12 @@ class ConduitRouter:
         else:
             vertical_duct = subtimeline.vertical_ducts[-1]
             key = self.grid.key(vertical_duct) - 1
+        if not subtimeline.components:
+            # Without components, the ports are at the ends of their component (see
+            # HorizontalPortGroup.calc_position): all right of the only vertical duct,
+            # O_I ports first, each with a key of its own
+            ports = port.group.o_i_ports + port.group.s_ports
+            key = self.grid.key(vertical_duct) + 1 + ports.index(port)
         return [
             (vertical_duct, Attachment(VERTICAL_DUCT_TOP, None)),
             (subtimeline.top_duct, Attachment(key, "up")),
@@ -249,7 +255,7 @@ class ConduitRouter:
                 return ends
             # The port is one timeline level deeper relative to the parent's duct
             component = parent
-            key += VERTICAL_DUCT_LEVEL
+            key += KEY_STEP
 
     def _model_port_ducts(
         self, conduit: Conduit, sending: bool
