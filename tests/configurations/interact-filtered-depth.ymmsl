@@ -1,0 +1,29 @@
+ymmsl_version: v0.2
+description: interact coupling between a micro model and a root component, through filters
+models:
+  filtered_depth:
+    components:
+      macro:
+        description: Macro model
+        ports:
+          o_i: init_out
+          s: final_in
+      micro:
+        description: Micro model called by macro
+        ports:
+          f_init: init
+          o_i: out
+          s: in
+          o_f: final
+      other:
+        description: Root component, its timeline matches that of macro
+        ports:
+          o_i: out
+          s: in
+    matching_timelines:
+      macro: other
+    conduits:
+      macro.init_out: micro.init
+      micro.final: macro.final_in
+      micro.out: last other.in
+      other.out: pad micro.in

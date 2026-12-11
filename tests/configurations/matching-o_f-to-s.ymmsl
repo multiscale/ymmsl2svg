@@ -1,0 +1,41 @@
+ymmsl_version: v0.2
+description: a micro model of macro2 reports to macro1, whose timeline matches that of macro2 (an O_F to S conduit between matching timelines)
+models:
+  of_to_s:
+    components:
+      macro1:
+        description: Macro model 1
+        ports:
+          o_i: init_out
+          s: final_in
+      micro1:
+        description: Micro model of macro1
+        ports:
+          f_init: init
+      other:
+        description: Root component in between
+        ports:
+          o_i: init_out
+          s: final_in
+      helper:
+        description: Micro model of other
+        ports:
+          f_init: init
+          o_f: final
+      macro2:
+        description: Macro model 2
+        ports:
+          o_i: init_out
+      micro2:
+        description: Micro model of macro2
+        ports:
+          f_init: init
+          o_f: final
+    matching_timelines:
+      macro1: macro2
+    conduits:
+      macro1.init_out: micro1.init
+      other.init_out: helper.init
+      helper.final: other.final_in
+      macro2.init_out: micro2.init
+      micro2.final: macro1.final_in

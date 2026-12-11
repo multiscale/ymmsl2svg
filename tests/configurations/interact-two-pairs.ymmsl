@@ -1,0 +1,22 @@
+ymmsl_version: v0.2
+description: two interact couplings between the same two components, conduits in mixed order
+models:
+  two_pairs:
+    components:
+      left:
+        description: Left side of the domain
+        ports:
+          o_i: out1 out2
+          s: in1 in2
+      right:
+        description: Right side of the domain
+        ports:
+          o_i: out1 out2
+          s: in1 in2
+    matching_timelines:
+      main: left right
+    conduits:
+      left.out2: right.in2
+      right.out1: left.in1
+      left.out1: right.in1
+      right.out2: left.in2
