@@ -11,8 +11,7 @@ from ymmsl.v0_2 import Configuration, Operator, Reference
 
 from ymmsl2svg.conduit_ducts import ConduitRoute, HorizontalDuct, VerticalDuct
 from ymmsl2svg.model_block import ModelBlock
-from ymmsl2svg.port_groups import HorizontalPortGroup, PortBlock
-from ymmsl2svg.settings import settings
+from ymmsl2svg.port_groups import PortBlock
 from ymmsl2svg.timeline_tree import build_timeline_tree
 
 test_ymmsl_folder = Path(__file__).parent / "configurations"
@@ -25,34 +24,6 @@ NESTED_BRIDGE = test_ymmsl_folder / "timescale-bridge-nested.ymmsl"
 
 def load_model(source: str | Path):
     return ymmsl.load_as(Configuration, source).root_model()
-
-
-def port_offsets(source: Path) -> dict[str, tuple[float, float]]:
-    """Per O_I and S port: its distance to the left and right end of its component."""
-    block = ModelBlock(load_model(source))
-    offsets = {}
-    for component in block.components.values():
-        left = component.component_x
-        right = component.component_x + component.component_width
-        for port in component.ports.values():
-            if port.operator in (Operator.O_I, Operator.S):
-                offsets[f"{component.component.name}.{port.name}"] = (
-                    port.x - left,
-                    right - port.x,
-                )
-    return offsets
-
-    def spare_width(group: HorizontalPortGroup) -> float:
-        ports = len(group.o_i_ports) + len(group.s_ports)
-        return group.width - ports * settings.lane_margin
-
-    assert spare_width(groups["own"]) == spare_width(groups["couple"]) > 0
-    for name in ["own", "couple"]:
-        group = groups[name]
-        assert group.o_i_ports[0].x == group.x + settings.lane_margin / 2
-        assert group.s_ports[-1].x == group.x + group.width - settings.lane_margin / 2
-    assert groups["sub"].width == groups["sub"].subtimeline.width
-    assert groups["spare"].width == 2 * settings.lane_margin
 
 
 def ports(block: ModelBlock, route: ConduitRoute) -> tuple[PortBlock, PortBlock]:
