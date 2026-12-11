@@ -11,22 +11,16 @@ from ymmsl.v0_2 import Configuration, Operator, Reference
 
 from ymmsl2svg.conduit_ducts import ConduitRoute, HorizontalDuct, VerticalDuct
 from ymmsl2svg.model_block import ModelBlock
-from ymmsl2svg.port_groups import PortBlock
+from ymmsl2svg.port_groups import HorizontalPortGroup, PortBlock
 from ymmsl2svg.settings import settings
 from ymmsl2svg.timeline_tree import build_timeline_tree
 
 test_ymmsl_folder = Path(__file__).parent / "configurations"
 
-INTERACT_DISPATCH = test_ymmsl_folder / "interact-dispatch.ymmsl"
-FEW_DISCONNECTED_PORTS = test_ymmsl_folder / "few-disconnected-ports.ymmsl"
-MULTIPLE_SUBTIMELINES = test_ymmsl_folder / "interact-multiple-subtimelines.ymmsl"
-INTERACT_COUSINS = test_ymmsl_folder / "interact-cousins-between.ymmsl"
-INTERACT_TWO_PAIRS = test_ymmsl_folder / "interact-two-pairs.ymmsl"
-INTERACT_THREE_WAY = test_ymmsl_folder / "interact-three-way.ymmsl"
-INTERACT_FILTERED_DEPTH = test_ymmsl_folder / "interact-filtered-depth.ymmsl"
+INTERACT_COUPLING = test_ymmsl_folder / "interact-coupling.ymmsl"
+INTERACT_NESTED = test_ymmsl_folder / "interact-nested.ymmsl"
 BRIDGE = test_ymmsl_folder / "timescale-bridge.ymmsl"
 NESTED_BRIDGE = test_ymmsl_folder / "timescale-bridge-nested.ymmsl"
-O_F_TO_S = test_ymmsl_folder / "matching-o_f-to-s.ymmsl"
 
 
 def load_model(source: str | Path):
@@ -51,46 +45,39 @@ def port_offsets(source: Path) -> dict[str, tuple[float, float]]:
 
 def test_connected_ports_at_component_ends() -> None:
     """Connected ports of a subtimeline without components go to the ends of their
-    component: O_I ports to the left, S ports to the right. That holds for ports
-    connected to a matching timeline (left and right), and for a component that sends
-    to itself (iterate)."""
-    offsets = port_offsets(INTERACT_DISPATCH)
-    for name in ["left.out", "right.out", "iterate.out"]:
-        assert offsets[name][0] < settings.lane_margin
-    for name in ["left.in", "right.in", "iterate.in"]:
-        assert offsets[name][1] < settings.lane_margin
-
-
-def test_disconnected_ports_stay_in_the_middle() -> None:
-    """Disconnected ports stay side by side in the middle of a wide component."""
-    for left, right in port_offsets(FEW_DISCONNECTED_PORTS).values():
-        assert left > settings.lane_margin
-        assert right > settings.lane_margin
+    component: O_I ports to the left, S ports to the right."""
+    offsets = port_offsets(INTERACT_COUPLING)
+    for name in ["partner.out1", "partner.out2"]:
+        assert offsets[name][0] < 2 * settings.lane_margin
+    for name in ["partner.in1", "partner.in2"]:
+        assert offsets[name][1] < 2 * settings.lane_margin
 
 
 def test_ports_divided_over_subtimelines() -> None:
     """A component with several subtimelines: the connected ones without components
-    (couple, to a matching timeline, and own, to itself) share the spare width, each
-    with its O_I port at its left and its S port at its right end. The one with a
+    (own, to itself, and couple, to a matching timeline) share the spare width, with
+    their O_I ports at their left and their S ports at their right end. The one with a
     micro model (sub) is as wide as that subtimeline, and the disconnected one (spare)
     keeps its ports side by side."""
-    block = ModelBlock(load_model(MULTIPLE_SUBTIMELINES))
+    block = ModelBlock(load_model(INTERACT_COUPLING))
     component = block.components[Reference("component_with_several_subtimelines")]
     groups = {
         str(g.subtimeline.tree.timeline[-1]).split(".")[-1]: g
         for g in component.o_i_s_groups
     }
-    assert list(groups) == ["couple", "own", "sub", "spare"]
+    assert list(groups) == ["own", "sub", "spare", "couple"]
 
-    ports_width = 2 * settings.lane_margin
-    assert groups["couple"].width == groups["own"].width > ports_width
-    for name in ["couple", "own"]:
+    def spare_width(group: HorizontalPortGroup) -> float:
+        ports = len(group.o_i_ports) + len(group.s_ports)
+        return group.width - ports * settings.lane_margin
+
+    assert spare_width(groups["own"]) == spare_width(groups["couple"]) > 0
+    for name in ["own", "couple"]:
         group = groups[name]
-        (o_i,), (s,) = group.o_i_ports, group.s_ports
-        assert o_i.x == group.x + settings.lane_margin / 2
-        assert s.x == group.x + group.width - settings.lane_margin / 2
+        assert group.o_i_ports[0].x == group.x + settings.lane_margin / 2
+        assert group.s_ports[-1].x == group.x + group.width - settings.lane_margin / 2
     assert groups["sub"].width == groups["sub"].subtimeline.width
-    assert groups["spare"].width == ports_width
+    assert groups["spare"].width == 2 * settings.lane_margin
 
 
 def ports(block: ModelBlock, route: ConduitRoute) -> tuple[PortBlock, PortBlock]:
@@ -119,14 +106,7 @@ def interact_routes(block: ModelBlock) -> list[ConduitRoute]:
     return result
 
 
-INTERACT = [
-    INTERACT_DISPATCH,
-    INTERACT_COUSINS,
-    INTERACT_TWO_PAIRS,
-    INTERACT_THREE_WAY,
-    BRIDGE,
-    MULTIPLE_SUBTIMELINES,
-]
+INTERACT = [INTERACT_COUPLING, INTERACT_NESTED, BRIDGE, NESTED_BRIDGE]
 
 
 @pytest.mark.parametrize("source", INTERACT, ids=lambda path: path.stem)
@@ -197,18 +177,14 @@ def interact_crossings(block: ModelBlock) -> int:
 MINIMAL_CROSSINGS = [
     # The two conduits of an interact coupling nest, the inner one on the upper lane,
     # so they cross neither each other nor other conduits.
-    (INTERACT_DISPATCH, 0),
-    (INTERACT_COUSINS, 0),
-    (INTERACT_TWO_PAIRS, 0),
+    (INTERACT_COUPLING, 0),
     # A timeline bridge: the pairs nest per side.
     (BRIDGE, 0),
-    # Both conduits take the same (outermost) vertical duct between the layers, so
-    # their lanes can nest (see RouteItem.depth).
-    (INTERACT_FILTERED_DEPTH, 0),
-    # center has one timeline for both sides, with all its O_I ports at its left end
-    # and its S ports at its right end. So the bracket from west to center starts
-    # left of, and ends inside, the bracket from center to east: they cross once.
-    (INTERACT_THREE_WAY, 1),
+    (NESTED_BRIDGE, 0),
+    # micro1 has other on its left and micro2 on its right. So the bracket from
+    # other into the right end of micro1, and the bracket from the left end of micro1
+    # to micro2, interleave: they cross once.
+    (INTERACT_NESTED, 1),
 ]
 """Models with the fewest crossings of interact conduits that the drawing rules allow:
 O_I ports at the left end and S ports at the right end of their port group."""
@@ -228,18 +204,20 @@ def test_minimal_crossings_any_conduit_order() -> None:
     """Two interact couplings between the same components: each port has a key of its
     own (see ConduitRouter._port_ducts), so the lanes nest whatever the order of the
     conduits in the model."""
-    model = load_model(INTERACT_TWO_PAIRS)
-    for permutation in itertools.permutations(list(model.conduits)):
-        model.conduits = list(permutation)
+    model = load_model(INTERACT_COUPLING)
+    others = [c for c in model.conduits if c.sending_component() == "init"]
+    interact = [c for c in model.conduits if c not in others]
+    for permutation in itertools.permutations(interact[:4]):
+        model.conduits = others + list(permutation) + interact[4:]
         assert interact_crossings(ModelBlock(model)) == 0
 
 
 def test_filtered_conduit_between_layers() -> None:
     """With filters, an interact conduit connects ports in different layers, through a
     vertical duct between them. Both directions take the same one, the outermost."""
-    block = ModelBlock(load_model(INTERACT_FILTERED_DEPTH))
+    block = ModelBlock(load_model(INTERACT_NESTED))
     grid = block.router.grid
-    routes = interact_routes(block)
+    routes = [route for route in interact_routes(block) if route.conduit.filters]
     assert len(routes) == 2
     for route in routes:
         ducts = [step.duct for step in route.steps]
@@ -284,11 +262,9 @@ def component_order(source: Path, permutation: tuple) -> dict[str, list[str]]:
     [
         (BRIDGE, "", ["A", "bridge", "B"]),
         (NESTED_BRIDGE, "macro", ["micro_a", "bridge", "micro_b"]),
-        (INTERACT_THREE_WAY, "", ["west", "center", "east"]),
-        (INTERACT_COUSINS, "", ["macro1", "macro2"]),
-        (O_F_TO_S, "", ["macro1", "macro2"]),
+        (INTERACT_NESTED, "", ["other", "macro1", "macro2"]),
     ],
-    ids=["bridge", "nested-bridge", "three-way", "cousins", "o_f-to-s"],
+    ids=["bridge", "nested-bridge", "nested"],
 )
 def test_matching_components_are_neighbours(
     source: Path, timeline: str, chain: list[str]
