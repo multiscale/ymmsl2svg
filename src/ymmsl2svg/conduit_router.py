@@ -6,12 +6,13 @@ step 7:
 1. Grid: connect the ducts into a graph (DuctGrid, see conduit_duct_grid).
 2. Grouping: conduits with the same sender form one ConduitGroup, drawn as one
    (branching) line, so it gets one lane per duct.
-3. Path: for each conduit, find the route over the grid with the fewest bends, from a
-   duct next to its sending port to a duct next to its receiving port (_port_ducts,
-   _find_path). Below a component with subtimelines, a horizontal duct is only used by
-   conduits to or from that component or a component below it (_allowed, see
-   conduit_duct_grid). The result is a ConduitRoute: one Step per duct, which records
-   where the conduit enters and leaves that duct (Attachment).
+3. Path: for each conduit, find the route over the grid with the fewest bends (then
+   the shortest, then through the outermost vertical ducts), from a duct next to its
+   sending port to a duct next to its receiving port (_port_ducts, _find_path).
+   Below a component with subtimelines, a horizontal duct is only used by conduits to
+   or from that component or a component below it (_allowed, see conduit_duct_grid).
+   The result is a ConduitRoute: one Step per duct, which records where the conduit
+   enters and leaves that duct (Attachment).
 4. Lanes: once all paths are known, each duct uses the attachments of the groups
    passing through it to give each group a lane, with as few crossings as possible
    (LaneAssigner). The deepest ducts go first. In the root top duct, the model
@@ -33,7 +34,7 @@ import svg
 from ymmsl.v0_2 import Conduit, Operator, Reference
 
 from ymmsl2svg.conduit_duct_grid import (
-    VERTICAL_DUCT_LEVEL,
+    KEY_STEP,
     VERTICAL_DUCT_TOP,
     DuctGrid,
 )
@@ -57,13 +58,20 @@ class RouteItem(NamedTuple):
     """Item on the heap of ConduitRouter._find_path: a route that ends in a duct,
     either where it entered it (partial) or at a target (complete).
 
-    Items compare by bends, then travel, then count.
+    Items compare by bends, then travel, then depth, then count.
     """
 
     bends: int
     """Number of times this route bends."""
     travel: int
     """Horizontal distance (in attachment keys) travelled by this route."""
+    depth: int
+    """Sum of the nesting depths of the vertical ducts that this route goes through.
+    Among routes with as many bends and as much travel, the one through the outermost
+    vertical ducts wins. Without this rule, each route would turn into the first
+    vertical duct that it reaches, so two conduits going opposite ways between the
+    same layers could take different vertical ducts and cross however their lanes are
+    ordered. With it, they take the same one, and their lanes can nest."""
     count: int
     """Tie breaker, so ducts are never compared."""
     duct: Duct
@@ -212,6 +220,12 @@ class ConduitRouter:
         else:
             vertical_duct = subtimeline.vertical_ducts[-1]
             key = self.grid.key(vertical_duct) - 1
+        if not subtimeline.components:
+            # Ports side by side, O_I first, each with its own key. Top duct only: the
+            # lone vertical duct would draw a conduit between them as a flat line
+            ports = port.group.o_i_ports + port.group.s_ports
+            key = self.grid.key(vertical_duct) + 1 + ports.index(port)
+            return [(subtimeline.top_duct, Attachment(key, "up"))]
         return [
             (vertical_duct, Attachment(VERTICAL_DUCT_TOP, None)),
             (subtimeline.top_duct, Attachment(key, "up")),
@@ -249,7 +263,7 @@ class ConduitRouter:
                 return ends
             # The port is one timeline level deeper relative to the parent's duct
             component = parent
-            key += VERTICAL_DUCT_LEVEL
+            key += KEY_STEP
 
     def _model_port_ducts(
         self, conduit: Conduit, sending: bool
@@ -289,10 +303,16 @@ class ConduitRouter:
         """Horizontal distance travelled through a duct."""
         return abs(exit.key - entry.key) if duct.horizontal else 0
 
+    def _depth(self, duct: Duct) -> int:
+        """Nesting depth of a vertical duct, 0 for a horizontal duct (see
+        RouteItem.depth)."""
+        return 0 if duct.horizontal else self.grid.depth(duct)
+
     def _find_path(self, conduit: Conduit) -> list[Step]:
         """Find the path of a conduit with the fewest bends (then the shortest
-        horizontally) from one of the ducts its sending port connects to, to one of
-        those its receiving port connects to (Dijkstra's algorithm).
+        horizontally, then through the outermost vertical ducts, see RouteItem) from
+        one of the ducts its sending port connects to, to one of those its receiving
+        port connects to (Dijkstra's algorithm).
 
         A path goes through each duct at most once, as its group has one lane per duct.
         Empty if the conduit is connected to a model S or O_I port (not supported).
@@ -304,7 +324,7 @@ class ConduitRouter:
         counter = itertools.count()
         heap: list[RouteItem] = []
         for duct, entry in starts:
-            heapq.heappush(heap, RouteItem(1, 0, next(counter), duct, entry, None))
+            heapq.heappush(heap, RouteItem(1, 0, 0, next(counter), duct, entry, None))
         done: set[tuple[Duct, Attachment]] = set()
         while heap:
             item = heapq.heappop(heap)
@@ -329,6 +349,7 @@ class ConduitRouter:
                         RouteItem(
                             item.bends + 1,
                             item.travel + self._travel(duct, entry, exit),
+                            item.depth + self._depth(neighbour),
                             next(counter),
                             neighbour,
                             neighbour_entry,
@@ -451,25 +472,27 @@ class LaneAssigner:
 
         The groups of a lane move into the first lane (from the start) that they don't
         overlap with, if that doesn't add crossings (see _merge_delta). The first
-        `fixed` lanes stay where they are.
+        `fixed` lanes stay where they are. Groups first only move into an earlier
+        lane, so that a move into a later lane can't block a better merge.
         """
-        merged = True
-        while merged:
-            merged = False
-            for j in range(fixed, len(lanes)):
-                for i in range(len(lanes)):
-                    if i == j or self._overlap(lanes[i], lanes[j]):
-                        continue
-                    if self._merge_delta(lanes, i, j) <= 0:
-                        lanes = [
-                            lane + lanes[j] if k == i else lane
-                            for k, lane in enumerate(lanes)
-                            if k != j
-                        ]
-                        merged = True
+        for upward in (True, False):
+            merged = True
+            while merged:
+                merged = False
+                for j in range(fixed, len(lanes)):
+                    for i in range(j) if upward else range(len(lanes)):
+                        if i == j or self._overlap(lanes[i], lanes[j]):
+                            continue
+                        if self._merge_delta(lanes, i, j) <= 0:
+                            lanes = [
+                                lane + lanes[j] if k == i else lane
+                                for k, lane in enumerate(lanes)
+                                if k != j
+                            ]
+                            merged = True
+                            break
+                    if merged:
                         break
-                if merged:
-                    break
         return lanes
 
     def _merge_delta(self, lanes: list[list[ConduitGroup]], i: int, j: int) -> int:
