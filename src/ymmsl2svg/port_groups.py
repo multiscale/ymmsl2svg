@@ -204,10 +204,6 @@ class HorizontalPortGroup(SvgBlock):
         """Sort the S ports by key(conduits of the port), from left to right."""
         self.s_ports.sort(key=lambda port: key(port.conduits))
 
-    def is_connected(self) -> bool:
-        """Whether one of the ports has a conduit."""
-        return any(port.conduits for port in self.o_i_ports + self.s_ports)
-
     @property
     def minimum_height(self) -> float:
         """Minimum height to fit all ports."""
@@ -218,8 +214,8 @@ class HorizontalPortGroup(SvgBlock):
         ports side by side.
 
         The latter matters when the subtimeline has no components: then it has no
-        width, and its ports are disconnected, connected to each other, or connected
-        to another (matching) timeline.
+        width, and its ports are either disconnected or connected to a matching
+        timeline.
 
         The subtimeline's size must be calculated first.
         """
@@ -234,30 +230,30 @@ class HorizontalPortGroup(SvgBlock):
         """
         self.x, self.y = x, y
         port_y = self.y + self.height
-        # O_I ports go from the left end of the subtimeline to the right, S ports from
-        # its right end to the left. With components, the ends are its first and last
-        # vertical duct, and a port whose conduits go straight down (O_I) or up (S) to
-        # a vertical duct is placed above its lane in that duct. Without components,
-        # the ends are those of the group: just wide enough for the ports, or with the
-        # spare width of the component if they're connected (see
-        # ComponentBlock.calc_size).
-        components = bool(self.subtimeline.components)
-        if components:
-            first = self.subtimeline.vertical_ducts[0]
-            last = self.subtimeline.vertical_ducts[-1]
-            left, right = first.x + first.width, last.x
-        else:
-            left, right = self.x, self.x + self.width
-        o_i_x = left + settings.lane_margin / 2
-        s_x = right - settings.lane_margin / 2
+        if not self.subtimeline.components:
+            # The ports are disconnected or connected to a matching timeline: put them
+            # side by side, O_I ports first (as below)
+            port_x = self.x + settings.lane_margin / 2
+            for port in self.o_i_ports + self.s_ports:
+                port.x, port.y = port_x, port_y
+                port_x += settings.lane_margin
+            return
+        # A port whose conduits go straight down (O_I) or up (S) to a vertical duct of
+        # the subtimeline is placed above its lane in that duct. The other O_I ports go
+        # to the right of the first vertical duct, the other S ports to the left of the
+        # last.
+        first = self.subtimeline.vertical_ducts[0]
+        last = self.subtimeline.vertical_ducts[-1]
+        o_i_x = first.x + first.width + settings.lane_margin / 2
+        s_x = last.x - settings.lane_margin / 2
         for port in self.o_i_ports:
-            if components and port.lane is not None:
+            if port.lane is not None:
                 port.x = port.lane.pos
             else:
                 port.x, o_i_x = o_i_x, o_i_x + settings.lane_margin
             port.y = port_y
         for port in reversed(self.s_ports):
-            if components and port.lane is not None:
+            if port.lane is not None:
                 port.x = port.lane.pos
             else:
                 port.x, s_x = s_x, s_x - settings.lane_margin

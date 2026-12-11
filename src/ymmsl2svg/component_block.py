@@ -132,16 +132,6 @@ class ComponentBlock(SvgBlock):
         self.component_width = max(
             settings.component_width, subtimeline_width, text_width
         )
-        # The connected groups of subtimelines without components share the spare
-        # width, so that their ports go to the ends of the component (see
-        # HorizontalPortGroup.calc_position).
-        spread = [
-            group
-            for group in self.o_i_s_groups
-            if not group.subtimeline.components and group.is_connected()
-        ]
-        for group in spread:
-            group.width += (self.component_width - subtimeline_width) / len(spread)
         self.component_height = self.minimum_component_height
         self.f_init_group.calc_size()
         self.o_f_group.calc_size()

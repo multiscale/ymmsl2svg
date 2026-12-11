@@ -42,31 +42,6 @@ def port_offsets(source: Path) -> dict[str, tuple[float, float]]:
                 )
     return offsets
 
-
-def test_connected_ports_at_component_ends() -> None:
-    """Connected ports of a subtimeline without components go to the ends of their
-    component: O_I ports to the left, S ports to the right."""
-    offsets = port_offsets(INTERACT_COUPLING)
-    for name in ["partner.out1", "partner.out2"]:
-        assert offsets[name][0] < 2 * settings.lane_margin
-    for name in ["partner.in1", "partner.in2"]:
-        assert offsets[name][1] < 2 * settings.lane_margin
-
-
-def test_ports_divided_over_subtimelines() -> None:
-    """A component with several subtimelines: the connected ones without components
-    (own, to itself, and couple, to a matching timeline) share the spare width, with
-    their O_I ports at their left and their S ports at their right end. The one with a
-    micro model (sub) is as wide as that subtimeline, and the disconnected one (spare)
-    keeps its ports side by side."""
-    block = ModelBlock(load_model(INTERACT_COUPLING))
-    component = block.components[Reference("component_with_several_subtimelines")]
-    groups = {
-        str(g.subtimeline.tree.timeline[-1]).split(".")[-1]: g
-        for g in component.o_i_s_groups
-    }
-    assert list(groups) == ["own", "sub", "spare", "couple"]
-
     def spare_width(group: HorizontalPortGroup) -> float:
         ports = len(group.o_i_ports) + len(group.s_ports)
         return group.width - ports * settings.lane_margin
