@@ -221,11 +221,11 @@ class ConduitRouter:
             vertical_duct = subtimeline.vertical_ducts[-1]
             key = self.grid.key(vertical_duct) - 1
         if not subtimeline.components:
-            # Without components, the ports are at the ends of their component (see
-            # HorizontalPortGroup.calc_position): all right of the only vertical duct,
-            # O_I ports first, each with a key of its own
+            # Ports side by side, O_I first, each with its own key. Top duct only: the
+            # lone vertical duct would draw a conduit between them as a flat line
             ports = port.group.o_i_ports + port.group.s_ports
             key = self.grid.key(vertical_duct) + 1 + ports.index(port)
+            return [(subtimeline.top_duct, Attachment(key, "up"))]
         return [
             (vertical_duct, Attachment(VERTICAL_DUCT_TOP, None)),
             (subtimeline.top_duct, Attachment(key, "up")),
