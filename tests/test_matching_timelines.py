@@ -13,6 +13,7 @@ from ymmsl2svg.conduit_ducts import ConduitRoute, HorizontalDuct, VerticalDuct
 from ymmsl2svg.model_block import ModelBlock
 from ymmsl2svg.port_groups import PortBlock
 from ymmsl2svg.settings import settings
+from ymmsl2svg.timeline_tree import build_timeline_tree
 
 test_ymmsl_folder = Path(__file__).parent / "configurations"
 
@@ -22,11 +23,13 @@ MULTIPLE_SUBTIMELINES = test_ymmsl_folder / "interact-multiple-subtimelines.ymms
 INTERACT_COUSINS = test_ymmsl_folder / "interact-cousins-between.ymmsl"
 INTERACT_TWO_PAIRS = test_ymmsl_folder / "interact-two-pairs.ymmsl"
 INTERACT_THREE_WAY = test_ymmsl_folder / "interact-three-way.ymmsl"
-BRIDGE_IN_ORDER = test_ymmsl_folder / "timescale-bridge-in-order.ymmsl"
 INTERACT_FILTERED_DEPTH = test_ymmsl_folder / "interact-filtered-depth.ymmsl"
+BRIDGE = test_ymmsl_folder / "timescale-bridge.ymmsl"
+NESTED_BRIDGE = test_ymmsl_folder / "timescale-bridge-nested.ymmsl"
+O_F_TO_S = test_ymmsl_folder / "matching-o_f-to-s.ymmsl"
 
 
-def load_model(source: Path):
+def load_model(source: str | Path):
     return ymmsl.load_as(Configuration, source).root_model()
 
 
@@ -121,7 +124,7 @@ INTERACT = [
     INTERACT_COUSINS,
     INTERACT_TWO_PAIRS,
     INTERACT_THREE_WAY,
-    BRIDGE_IN_ORDER,
+    BRIDGE,
     MULTIPLE_SUBTIMELINES,
 ]
 
@@ -198,7 +201,7 @@ MINIMAL_CROSSINGS = [
     (INTERACT_COUSINS, 0),
     (INTERACT_TWO_PAIRS, 0),
     # A timeline bridge: the pairs nest per side.
-    (BRIDGE_IN_ORDER, 0),
+    (BRIDGE, 0),
     # Both conduits take the same (outermost) vertical duct between the layers, so
     # their lanes can nest (see RouteItem.depth).
     (INTERACT_FILTERED_DEPTH, 0),
@@ -254,7 +257,100 @@ def test_filtered_conduit_between_layers() -> None:
 def test_bridge_pairs_share_lanes() -> None:
     """The interact pairs on either side of a timeline bridge don't overlap, so they
     share lanes: 2 lanes for 4 conduits (see LaneAssigner._merge)."""
-    block = ModelBlock(load_model(BRIDGE_IN_ORDER))
+    block = ModelBlock(load_model(BRIDGE))
     ducts = {step.duct for route in interact_routes(block) for step in route.steps}
     assert len(ducts) == 1
     assert len(ducts.pop().lanes) == 2
+
+
+def component_order(source: Path, permutation: tuple) -> dict[str, list[str]]:
+    """Order of the components in each timeline, when the model lists its components
+    in the order of `permutation` (of the names of its components)."""
+    model = load_model(source)
+    model.components = {
+        Reference(name): model.components[Reference(name)] for name in permutation
+    }
+    result = {}
+    trees = [build_timeline_tree(model)]
+    while trees:
+        tree = trees.pop()
+        result[str(tree.timeline)] = [str(c.name) for c in tree.components]
+        trees.extend(tree.children.values())
+    return result
+
+
+@pytest.mark.parametrize(
+    ("source", "timeline", "chain"),
+    [
+        (BRIDGE, "", ["A", "bridge", "B"]),
+        (NESTED_BRIDGE, "macro", ["micro_a", "bridge", "micro_b"]),
+        (INTERACT_THREE_WAY, "", ["west", "center", "east"]),
+        (INTERACT_COUSINS, "", ["macro1", "macro2"]),
+        (O_F_TO_S, "", ["macro1", "macro2"]),
+    ],
+    ids=["bridge", "nested-bridge", "three-way", "cousins", "o_f-to-s"],
+)
+def test_matching_components_are_neighbours(
+    source: Path, timeline: str, chain: list[str]
+) -> None:
+    """Components connected through matching timelines are placed next to each other
+    in this order (or reversed), however the model lists them. Cousins place their
+    ancestors next to each other."""
+    names = [str(name) for name in load_model(source).components]
+    for permutation in itertools.permutations(names):
+        order = component_order(source, permutation)[timeline]
+        start = min(order.index(name) for name in chain)
+        assert order[start : start + len(chain)] in (chain, chain[::-1])
+
+
+TOO_MANY_MATCHES = """
+ymmsl_version: v0.2
+description: a timeline bridge between three components
+models:
+  three_bridge:
+    components:
+      A:
+        description: A
+        ports:
+          o_i: output
+          s: input
+      B:
+        description: B
+        ports:
+          o_i: output
+          s: input
+      C:
+        description: C
+        ports:
+          o_i: output
+          s: input
+      bridge:
+        description: timescale bridge
+        ports:
+          timeline A:
+            o_i: a_out
+            s: a_in
+          timeline B:
+            o_i: b_out
+            s: b_in
+          timeline C:
+            o_i: c_out
+            s: c_in
+    matching_timelines:
+      A: bridge.A
+      B: bridge.B
+      C: bridge.C
+    conduits:
+      A.output: bridge.a_in
+      bridge.a_out: A.input
+      B.output: bridge.b_in
+      bridge.b_out: B.input
+      C.output: bridge.c_in
+      bridge.c_out: C.input
+"""
+
+
+def test_too_many_matching_timelines() -> None:
+    """A component can be next to at most 2 others."""
+    with pytest.raises(RuntimeError, match="no more than 2"):
+        build_timeline_tree(load_model(TOO_MANY_MATCHES))
