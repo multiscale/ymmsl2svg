@@ -1,0 +1,52 @@
+ymmsl_version: v0.2
+description: >-
+  Interact coupling in one timeline. init dispatches to a component with several
+  subtimelines and to its partner, which are coupled twice through matching
+  timelines. The other subtimelines have a conduit to the component itself, a micro
+  model, and no conduits.
+models:
+  interact_coupling:
+    components:
+      init:
+        description: Dispatches the initial state
+        ports:
+          o_f: component_out partner_out
+      component_with_several_subtimelines:
+        description: Component whose subtimelines share its width
+        ports:
+          f_init: init
+          timeline own:
+            o_i: own_out
+            s: own_in
+          timeline sub:
+            o_i: sub_out
+            s: sub_in
+          timeline spare:
+            o_i: spare_out
+            s: spare_in
+          timeline couple:
+            o_i: out1 out2
+            s: in1 in2
+      micro:
+        description: Micro model in the subtimeline sub
+        ports:
+          f_init: init
+          o_f: final
+      partner:
+        description: Interact coupled to the subtimeline couple
+        ports:
+          f_init: init
+          o_i: out1 out2
+          s: in1 in2
+    matching_timelines:
+      partner: component_with_several_subtimelines.couple
+    conduits:
+      init.component_out: component_with_several_subtimelines.init
+      init.partner_out: partner.init
+      component_with_several_subtimelines.out2: partner.in2
+      partner.out1: component_with_several_subtimelines.in1
+      component_with_several_subtimelines.out1: partner.in1
+      partner.out2: component_with_several_subtimelines.in2
+      component_with_several_subtimelines.own_out: component_with_several_subtimelines.own_in
+      component_with_several_subtimelines.sub_out: micro.init
+      micro.final: component_with_several_subtimelines.sub_in

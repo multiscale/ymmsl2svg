@@ -28,11 +28,12 @@ if TYPE_CHECKING:
     from ymmsl2svg.timeline_block import TimelineBlock
 
 
-VERTICAL_DUCT_LEVEL = 2 * 10**6
-"""Difference between the attachment keys in a vertical duct of the ports of components
-one timeline level apart (see ConduitRouter._side_port_ducts). Larger than twice the
-number of ports on one side of a component, so the ports of different levels don't
-mix."""
+KEY_STEP = 2 * 10**6
+"""Difference between the attachment keys of two neighbouring points in a duct: in a
+vertical duct, the ports of components one timeline level apart (see
+ConduitRouter._side_port_ducts); in a horizontal duct, two neighbouring vertical ducts
+(see DuctGrid.key). Larger than twice the number of ports of a component, so that the
+ports in between each have a key of their own."""
 
 
 def layer_duct_key(levels: int) -> int:
@@ -40,7 +41,7 @@ def layer_duct_key(levels: int) -> int:
     layers below its timeline: halfway between the ports of components `levels - 1`
     levels deeper and those of components `levels` levels deeper (see
     ConduitRouter._side_port_ducts). For 0, that is its top end."""
-    return levels * VERTICAL_DUCT_LEVEL - VERTICAL_DUCT_LEVEL // 2
+    return levels * KEY_STEP - KEY_STEP // 2
 
 
 VERTICAL_DUCT_TOP = layer_duct_key(0)
@@ -68,7 +69,7 @@ class DuctGrid:
         region."""
         self._number_vertical_ducts(root, itertools.count(), 0)
         self._add_regions(root)
-        self.root_ends = (-2, 2 * len(self._order))
+        self.root_ends = (-KEY_STEP, KEY_STEP * len(self._order))
         """Attachment keys of the left and right end of the root top duct."""
 
         self._links: dict[Duct, list[tuple[Attachment, Duct, Attachment]]] = {}
@@ -93,9 +94,10 @@ class DuctGrid:
         return -1
 
     def key(self, vertical_duct: VerticalDuct) -> int:
-        """Attachment key of a vertical duct in a horizontal duct: twice its order, so
-        that a point in between two vertical ducts has an (odd) integer key too."""
-        return 2 * self._order[vertical_duct]
+        """Attachment key of a vertical duct in a horizontal duct: its order times
+        KEY_STEP, so that the ports in between two vertical ducts have keys of their
+        own (see ConduitRouter._port_ducts)."""
+        return KEY_STEP * self._order[vertical_duct]
 
     def regions(self, duct: Duct) -> list[tuple[int, int, set[Reference]]]:
         """Regions of a horizontal duct (see module docs): the keys of the vertical

@@ -213,8 +213,9 @@ class HorizontalPortGroup(SvgBlock):
         """Calculate the size: as wide as the subtimeline, and wide enough for all
         ports side by side.
 
-        The latter matters when the subtimeline has no components: then all its ports
-        are disconnected, and the subtimeline has no width.
+        The latter matters when the subtimeline has no components: then it has no
+        width, and its ports are either disconnected or connected to a matching
+        timeline.
 
         The subtimeline's size must be calculated first.
         """
@@ -230,8 +231,8 @@ class HorizontalPortGroup(SvgBlock):
         self.x, self.y = x, y
         port_y = self.y + self.height
         if not self.subtimeline.components:
-            # All ports are disconnected: put them side by side, O_I ports first (as
-            # below)
+            # The ports are disconnected or connected to a matching timeline: put them
+            # side by side, O_I ports first (as below)
             port_x = self.x + settings.lane_margin / 2
             for port in self.o_i_ports + self.s_ports:
                 port.x, port.y = port_x, port_y

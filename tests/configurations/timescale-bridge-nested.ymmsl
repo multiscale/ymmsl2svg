@@ -1,0 +1,53 @@
+ymmsl_version: v0.2
+description: timescale bridge between two micro models, inside a macro model
+models:
+  nested_bridge:
+    components:
+      macro:
+        description: Macro model
+        ports:
+          o_i: init_a init_b init_bridge
+          s: final_a final_b final_bridge
+      micro_a:
+        description: Fast micro model
+        ports:
+          f_init: init
+          o_i: output
+          s: input
+          o_f: final
+      unrelated:
+        description: Component in the macro timeline that is not part of the bridge
+        ports:
+          f_init: init
+      micro_b:
+        description: Slow micro model
+        ports:
+          f_init: init
+          o_i: output
+          s: input
+          o_f: final
+      bridge:
+        description: timescale bridge
+        ports:
+          f_init: init
+          o_f: final
+          timeline A:
+            o_i: a_out
+            s: a_in
+          timeline B:
+            o_i: b_out
+            s: b_in
+    matching_timelines:
+      macro:micro_a: macro:bridge.A
+      macro:micro_b: macro:bridge.B
+    conduits:
+      macro.init_a: micro_a.init
+      macro.init_b: [micro_b.init, unrelated.init]
+      micro_a.output: bridge.a_in
+      bridge.a_out: micro_a.input
+      micro_b.output: bridge.b_in
+      bridge.b_out: micro_b.input
+      macro.init_bridge: bridge.init
+      bridge.final: macro.final_bridge
+      micro_a.final: macro.final_a
+      micro_b.final: macro.final_b

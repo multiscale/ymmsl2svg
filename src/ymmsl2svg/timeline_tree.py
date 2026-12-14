@@ -1,8 +1,8 @@
 import heapq
-import itertools
 
 from ymmsl.v0_2 import (
     Component,
+    Conduit,
     Model,
     Operator,
     Port,
@@ -15,17 +15,13 @@ from ymmsl.v0_2.timeline_resolver import TimelineChecker
 
 def build_timeline_tree(model: Model) -> "TimelineTree":
     """Build the tree of all timelines of a model and return its root."""
-    if model.matching_timelines:
-        raise NotImplementedError(
-            "Visualization of matching timelines is not yet implemented."
-        )
     checker = check_timelines(model)
-    root = TimelineTree(Timeline(":"), None)
+    root = TimelineTree(Timeline(":"), None, checker)
 
     for component in model.components.values():
         component.timeline = checker.component_timeline(component.name)
         node = root[component.timeline.parent]
-        node.add_component(component, checker)
+        node.add_component(component)
 
     root.calculate_component_order(model)
     return root
@@ -39,11 +35,18 @@ class TimelineTree:
     TimelineBlock built from it determines how it is drawn.
     """
 
-    def __init__(self, timeline: Timeline, parent: "TimelineTree | None") -> None:
+    def __init__(
+        self,
+        timeline: Timeline,
+        parent: "TimelineTree | None",
+        checker: TimelineChecker,
+    ) -> None:
         self.timeline = timeline
         """Timeline for this node."""
         self.parent = parent
         """Parent of this node, will be None for the root timeline."""
+        self.checker = checker
+        """Timelines of the model's components and ports."""
 
         self.children: dict[Reference, TimelineTree] = {}
         """Child timeline nodes for direct subtimelines."""
@@ -63,23 +66,41 @@ class TimelineTree:
         node = self
         for part in timeline:
             if part not in node.children:
-                node.children[part] = TimelineTree(node.timeline + part, node)
+                node.children[part] = TimelineTree(
+                    node.timeline + part, node, self.checker
+                )
             node = node.children[part]
         return node
 
-    def add_component(self, component: Component, checker: TimelineChecker) -> None:
+    def add_component(self, component: Component) -> None:
         """Register a component with this timeline node"""
         self.components.append(component)
         for port in component.ports.values():
             if port.operator in (Operator.O_I, Operator.S):
-                timeline = checker.timeline_for_port(component.name + port.name)
+                timeline = self.checker.timeline_for_port(component.name + port.name)
                 node = self[timeline.relative_to(self.timeline)]
                 node.parent_ports.setdefault(component, []).append(port)
 
+    def connects_matching_timelines(self, conduit: Conduit) -> bool:
+        """Whether a conduit connects two different timelines, which yMMSL only allows
+        if they match: e.g. for an interact coupling or a timeline bridge.
+
+        The timelines are compared without the part that the conduit's filters reduce
+        or repeat (as in yMMSL's TimelineChecker.check_consistent): e.g. a `last` filter
+        from "macro:micro" to "macro" connects the same timeline.
+        """
+        if not conduit.sending_component() or not conduit.receiving_component():
+            return False  # Model ports
+        sender = self.checker.timeline_for_port(conduit.sender, True)
+        receiver = self.checker.timeline_for_port(conduit.receiver, True)
+        # In a valid model, both have this length without the filtered part
+        length = len(sender) - sum(f.is_reducer() for f in conduit.filters)
+        return sender[:length] != receiver[:length]
+
     def calculate_component_order(self, model: Model) -> None:
         """Determine order of components in this timeline."""
-        # Group all components with shared timelines
-        component_groups = self._group_components()
+        # Group all components with matching timelines
+        component_groups = self._group_components(model)
         group_per_component = {}
         for i, group in enumerate(component_groups):
             for component in group:
@@ -92,7 +113,8 @@ class TimelineTree:
             if group_per_component[sender] == group_per_component[receiver]:
                 raise RuntimeError(
                     "Unsupported coupling graph: found an F_INIT connection between "
-                    f"'{sender}' and '{receiver}', who also share a child timeline."
+                    f"'{sender}' and '{receiver}', who also have matching child "
+                    "timelines."
                 )
             group_deps.add((group_per_component[sender], group_per_component[receiver]))
 
@@ -108,32 +130,32 @@ class TimelineTree:
         for subtl in self.children.values():
             subtl.calculate_component_order(model)
 
-    def _group_components(self) -> list[list[Component]]:
-        """Group all components that (indirectly) share a timeline.
+    def _group_components(self, model: Model) -> list[list[Component]]:
+        """Group all components that (indirectly) have matching timelines.
 
-        For example, a timeline bridge connecting two components A and B will have two
-        subtimelines: ":A" shared between components A and bridge, and ":B" shared
-        between components B and bridge. All three components are part of a single
-        group.
+        For example, a timeline bridge connecting two components A and B has the
+        subtimelines ":bridge.A", matching ":A" of A, and ":bridge.B", matching ":B" of
+        B. All three components are part of a single group.
         """
-        shared_subtl_per_component: dict[Component, list[TimelineTree]] = {}
-        for subtl in self.children.values():
-            if len(subtl.parent_components) > 2:
-                raise RuntimeError(
-                    f"Unsupported coupling graph: subtimeline '{subtl.timeline}' "
-                    f"has {len(subtl.parent_components)} parent components, but we "
-                    "support no more than 2."
-                )
-            if len(subtl.parent_components) > 1:
-                for component in subtl.parent_components:
-                    shared_subtl_per_component.setdefault(component, []).append(subtl)
+        matching_per_component: dict[Component, list[Component]] = {}
+        for conduit in model.conduits:
+            if not self.connects_matching_timelines(conduit):
+                continue
+            sender = self._ancestor_of(model.components[conduit.sending_component()])
+            receiver = self._ancestor_of(
+                model.components[conduit.receiving_component()]
+            )
+            if sender and receiver and sender is not receiver:
+                for a, b in [(sender, receiver), (receiver, sender)]:
+                    if b not in matching_per_component.setdefault(a, []):
+                        matching_per_component[a].append(b)
 
-        for comp, timelines in shared_subtl_per_component.items():
-            if len(timelines) > 2:
-                names = ", ".join(str(tl.timeline) for tl in timelines)
+        for comp, others in matching_per_component.items():
+            if len(others) > 2:
+                names = ", ".join(str(other.name) for other in others)
                 raise RuntimeError(
                     f"Unsupported coupling graph: component '{comp.name}' has "
-                    f"{len(timelines)} shared subtimelines ({names}), "
+                    f"matching timelines with {len(others)} components ({names}), "
                     "but we support no more than 2."
                 )
 
@@ -142,9 +164,9 @@ class TimelineTree:
         for component in self.components:
             if component in done:
                 continue
-            if len(shared_subtl_per_component.get(component, [])) > 1:
+            if len(matching_per_component.get(component, [])) > 1:
                 # We'll get back to this component later, the first component in the
-                # group should be one with only a single shared timeline
+                # group should be one with only a single matching timeline
                 continue
 
             group = []
@@ -153,11 +175,10 @@ class TimelineTree:
                 group.append(next_component)
                 component = next_component
                 next_component = None
-                for subtl in shared_subtl_per_component.get(component, []):
-                    for comp in subtl.parent_components:
-                        if comp not in group:
-                            assert next_component is None
-                            next_component = comp
+                for comp in matching_per_component.get(component, []):
+                    if comp not in group:
+                        assert next_component is None
+                        next_component = comp
             component_groups.append(group)
             done.update(group)
 
@@ -169,16 +190,18 @@ class TimelineTree:
             )
         return component_groups
 
-    def _ancestors_of(self, component: Component) -> list[Component]:
-        """Get ancestors of the component in our timeline."""
+    def _ancestor_of(self, component: Component) -> Component | None:
+        """Get the ancestor of the component in our timeline: the component itself, or
+        the one it is below. None if it is not in our timeline or below."""
         assert component.timeline is not None
         if component.timeline.parent == self.timeline:
-            return [component]
+            return component
         try:
             subtl = component.timeline.parent.relative_to(self.timeline)
-            return self.children[subtl[0]].parent_components
+            # yMMSL names each subtimeline after its component, so it has one parent
+            return self.children[subtl[0]].parent_components[0]
         except ValueError:  # component is not in a subtimeline
-            return []
+            return None
 
     def _finit_dependencies(self, model: Model) -> set[tuple[Component, Component]]:
         """Determine dependencies resulting from conduits connected to F_INIT ports.
@@ -198,28 +221,29 @@ class TimelineTree:
             sender = model.components[conduit.sending_component()]
 
             # Both sender and receiver must be in our timeline, or a subtimeline
-            sender_ancestors = self._ancestors_of(sender)
-            receiver_ancestors = self._ancestors_of(receiver)
-            if sender_ancestors == receiver_ancestors:
-                # Sender and receiver have the same ancestor components in our timeline,
+            sender_ancestor = self._ancestor_of(sender)
+            receiver_ancestor = self._ancestor_of(receiver)
+            if not sender_ancestor or not receiver_ancestor:
+                continue  # Not both in our timeline or below
+            if sender_ancestor is receiver_ancestor:
+                # Sender and receiver have the same ancestor component in our timeline,
                 # so we can ignore this conduit for sequencing this timeline
                 continue
-            for dependency in itertools.product(sender_ancestors, receiver_ancestors):
-                dependencies.add(dependency)
+            dependencies.add((sender_ancestor, receiver_ancestor))
         return dependencies
 
     def _topological_sort(
-        self, dependencies: list[tuple[int, int]], num_groups: int
+        self, dependencies: list[tuple[int, int]], num_components: int
     ) -> list[int]:
-        """Sort groups topologically, use group number as tie breaker.
+        """Sort components topologically, use their index as tie breaker.
 
         Algorithm based on networkx.algorithms.dag.lexicographical_topological_sort, see
         https://networkx.org/documentation/stable/_modules/networkx/algorithms/dag.html#lexicographical_topological_sort
         """
-        indegrees = [0] * num_groups
+        indegrees = [0] * num_components
         for _, to in dependencies:
             indegrees[to] += 1
-        zero_indegree = [i for i in range(num_groups) if indegrees[i] == 0]
+        zero_indegree = [i for i in range(num_components) if indegrees[i] == 0]
         heapq.heapify(zero_indegree)
 
         order = []

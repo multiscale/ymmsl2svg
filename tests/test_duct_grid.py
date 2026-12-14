@@ -12,8 +12,6 @@ from ymmsl2svg.model_block import ModelBlock
 
 test_ymmsl_folder = Path(__file__).parent / "configurations"
 configuration_files = sorted(test_ymmsl_folder.glob("*.ymmsl"))
-# Not supported yet:
-configuration_files.remove(test_ymmsl_folder / "timescale-bridge.ymmsl")
 
 SIBLINGS = """
 ymmsl_version: v0.2
