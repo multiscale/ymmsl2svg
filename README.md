@@ -10,6 +10,9 @@ represent it.
 - Visualize the coupling diagram for yMMSL (sub)models
 - Call/release (a.k.a. macro-micro) coupling
 - Dispatch coupling
+- Interact coupling and time-scale bridges, i.e. conduits between components with
+  [matching timelines](https://ymmsl-python.readthedocs.io/en/stable/)
+- Components with multiple sub-timelines, including nested sub-timelines
 - Visualize component ports: F_INIT ports are drawn on the left side of a component as
   an open diamond, O_F ports on the right side as a closed diamond, and O_I and S ports
   on the bottom as respectively a closed and an open circle.
@@ -18,7 +21,7 @@ represent it.
 - Visualize "multi-cast" conduits, where one output port sends to multiple input ports.
 - Draw conduits with filters.
 
-Note that not `ymmsl2svg` cannot visualize all valid yMMSL configurations, see
+Note that `ymmsl2svg` cannot visualize all valid yMMSL configurations, see
 [Roadmap](#roadmap) for a brief overview of missing functionality.
 
 ## Examples
@@ -72,14 +75,13 @@ Run `ymmsl2svg-live --help` for all options.
 
 ## Roadmap
 
-`ymmsl2svg` currently cannot visualize any valid yMMSL model yet, this section
+`ymmsl2svg` currently cannot visualize every valid yMMSL model yet, this section
 provides a brief overview of missing features that we would like to implement in the
 future: 
 
 - **Missing yMMSL features**
-  - Visualize interact coupling diagrams and time-scale bridges.
-    <sup>[1](#footnote1)</sup>
-  - Visualize components with multiple sub-timelines. <sup>[1](#footnote1)</sup>
+  - Visualize a component whose timelines match those of more than two other
+    components. <sup>[1](#footnote1)</sup>
   - Visualize O_I and S ports of models. <sup>[2](#footnote2)</sup>
 - **Command Line Interface**
   - Allow selecting a specific model in the yMMSL configuration (currently only the
@@ -88,11 +90,11 @@ future:
   - Allow changing settings / parameters from the Command Line interface.
 - **Additional features**
   - Interactive highlight of connected conduits when hovering over components or ports.
-  - Add an option to draw parallel components under eachother.
+  - Add an option to draw parallel components under each other.
 
 <a name="footnote1">1</a>: The SVG generation currently fails for models containing
 this.<br/>
-<a name="footnote1">2</a>: An SVG is generated for models containing this, but a warning
+<a name="footnote2">2</a>: An SVG is generated for models containing this, but a warning
 is logged and the visualization is not complete.<br/>
 
 
