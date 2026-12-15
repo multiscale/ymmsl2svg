@@ -22,10 +22,6 @@ class TimelineBlock(SvgBlock):
         super().__init__()
 
         self.tree = tree
-        if len(tree.parent_components) > 1:
-            raise NotImplementedError(
-                "Visualization for interact coupling is not yet implemented."
-            )
         self.layer = layer
         layer.add(self)
 
@@ -42,7 +38,8 @@ class TimelineBlock(SvgBlock):
         self.vertical_ducts: list[VerticalDuct] = [
             VerticalDuct() for _ in range(max(len(tree.components), 1) + 1)
         ]
-        """Vertical ducts left and right of each component."""
+        """Vertical ducts left and right of each component. A timeline without
+        components has one at each end."""
 
         # Order of components is determined by TimelineTree. Each component gets the
         # subtimelines that its O_I and S ports send/receive in.
