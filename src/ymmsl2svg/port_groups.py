@@ -214,7 +214,7 @@ class HorizontalPortGroup(SvgBlock):
         the sum of:
         - the first vertical duct of the subtimeline (holds the O_I ports above a lane)
         - lane_margin per other port (not above a lane)
-        - o_i_s_gap (between the O_I and S ports)
+        - port_group_gap (between the O_I and S ports)
         - the last vertical duct of the subtimeline (holds the S ports above a lane)
 
         The lanes of the vertical ducts must be assigned first.
@@ -223,7 +223,7 @@ class HorizontalPortGroup(SvgBlock):
         self.width = (
             self.subtimeline.vertical_ducts[0].width
             + len(other_ports) * settings.lane_margin
-            + settings.o_i_s_gap
+            + settings.port_group_gap
             + self.subtimeline.vertical_ducts[-1].width
         )
         self.height = self.minimum_height
