@@ -101,21 +101,33 @@ class TimelineBlock(SvgBlock):
         """
         for component in self.components:
             component.calc_size()  # N.B. this includes the subtimelines
-        self.width = sum(duct.width for duct in self.vertical_ducts) + sum(
-            component.width for component in self.components
-        )
+        self.width = self.content_width
         if self.port_group is not None:  # None for the root timeline
             self.width = max(self.width, self.port_group.width)
+
+    @property
+    def content_width(self) -> float:
+        """Width of the vertical ducts and components of this timeline."""
+        return sum(duct.width for duct in self.vertical_ducts) + sum(
+            component.width for component in self.components
+        )
+
+    def widen(self, width: float) -> None:
+        """Make this timeline `width` wide (if wider than it is), to span the parent
+        component together with its sibling subtimelines."""
+        self.width = max(self.width, width)
 
     def calc_position(self, x: float, y: float) -> None:
         """Position this timeline and everything in it.
 
-        The vertical ducts and components are placed alternately left to right, the
-        components below the top duct (which is positioned by the TimelineLayer). The
-        first and last vertical duct go at the left and right edge, for the port group.
+        The vertical ducts and components are placed alternately left to right, centred
+        in the timeline, the components below the top duct (which is positioned by the
+        TimelineLayer). The first and last vertical duct go at the left and right edge,
+        for the port group.
         """
         self.x, self.y = x, y
         y += self.top_duct.height
+        x += (self.width - self.content_width) / 2
         for duct, component in zip(self.vertical_ducts, self.components):
             duct.x = x
             x += duct.width
