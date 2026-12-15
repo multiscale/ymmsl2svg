@@ -1,3 +1,4 @@
+import math
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -134,10 +135,14 @@ class ComponentBlock(SvgBlock):
             settings.component_width, subtimeline_width, text_width
         )
         # The subtimelines span the component, each widened by an equal share, so the
-        # O_I and S ports are at its outer left and right
-        extra = self.component_width - subtimeline_width
-        for subtl in self.subtimelines:
-            subtl.widen(extra / len(self.subtimelines))
+        # O_I and S ports are at its outer left and right. The share is rounded up to
+        # avoid fractional positions, and the component widened to match.
+        if self.subtimelines:
+            extra = self.component_width - subtimeline_width
+            share = math.ceil(extra / len(self.subtimelines))
+            for subtl in self.subtimelines:
+                subtl.widen(share)
+            self.component_width = subtimeline_width + share * len(self.subtimelines)
         self.component_height = self.minimum_component_height
         self.f_init_group.calc_size()
         self.o_f_group.calc_size()

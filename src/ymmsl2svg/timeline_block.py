@@ -124,7 +124,7 @@ class TimelineBlock(SvgBlock):
         """
         self.x, self.y = x, y
         y += self.top_duct.height
-        x += (self.width - self.content_width) / 2
+        x += (self.width - self.content_width) // 2
         for duct, component in zip(self.vertical_ducts, self.components):
             duct.x = x
             x += duct.width
