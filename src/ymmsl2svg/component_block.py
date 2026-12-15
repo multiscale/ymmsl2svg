@@ -73,6 +73,7 @@ class ComponentBlock(SvgBlock):
         self.subtimelines.append(subtimeline)
         subtimeline.parent = self
         group = HorizontalPortGroup(self, subtimeline)
+        subtimeline.port_group = group
         self.o_i_s_groups.append(group)
         for port in ports:
             self.ports[port.name] = group.add_port(port)
@@ -124,10 +125,10 @@ class ComponentBlock(SvgBlock):
         first. The heights of the timeline layer must be calculated first.
         """
         for subtl, group in zip(self.subtimelines, self.o_i_s_groups, strict=True):
+            group.calc_size()  # The subtimeline is at least as wide as its port group
             subtl.calc_size()
-            group.calc_size()
 
-        subtimeline_width = sum(group.width for group in self.o_i_s_groups)
+        subtimeline_width = sum(subtl.width for subtl in self.subtimelines)
         text_width = self.estimate_name_width() + 2 * settings.text_margin
         self.component_width = max(
             settings.component_width, subtimeline_width, text_width
@@ -156,12 +157,11 @@ class ComponentBlock(SvgBlock):
 
         # The subtimelines go side by side, left to right, centered below the
         # component. The O_I and S ports for each subtimeline go right below the
-        # component, above the subtimeline. A port group may be wider than its
-        # subtimeline (when that has no components), so the groups are placed side by
-        # side, each with its subtimeline at its left edge. The subtimelines are aligned
-        # with the next timeline layer, so they may be lower than the bottom of the port
-        # group: the conduits then extend up to the ports.
-        subtimelines_width = sum(group.width for group in self.o_i_s_groups)
+        # component, above the subtimeline (which is at least as wide as its port
+        # group). The subtimelines are aligned with the next timeline layer, so they
+        # may be lower than the bottom of the port group: the conduits then extend up
+        # to the ports.
+        subtimelines_width = sum(subtl.width for subtl in self.subtimelines)
         x = self.component_x + (self.component_width - subtimelines_width) / 2
         subtimeline_y = (
             y
@@ -173,7 +173,7 @@ class ComponentBlock(SvgBlock):
             # port group, which puts its ports above their lanes.
             subtl.calc_position(x, subtimeline_y)
             group.calc_position(x, self.y + self.component_height)
-            x += group.width
+            x += subtl.width
 
     @property
     def o_i_s_height(self) -> float:

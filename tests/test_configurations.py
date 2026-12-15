@@ -6,6 +6,7 @@ from ymmsl.v0_2 import Configuration, Reference, resolve
 
 from ymmsl2svg import ymmsl2svg
 from ymmsl2svg.model_block import ModelBlock
+from ymmsl2svg.settings import settings
 
 test_ymmsl_folder = Path(__file__).parent / "configurations"
 configuration_files = list(test_ymmsl_folder.glob("*.ymmsl"))
@@ -71,3 +72,19 @@ def test_idempotent(path: Path) -> None:
     for _ in range(3):
         model_block.calc_layout()
         assert str(model_block.to_svg()) == expected
+
+
+@pytest.mark.parametrize("path", configuration_files, ids=_fname)
+def test_o_i_s_gap(path: Path) -> None:
+    """Below each component, the O_I ports are left of the S ports, at least
+    settings.o_i_s_gap apart (between the lanes that the ports are in)."""
+    configuration = ymmsl.load_as(Configuration, path)
+    resolve(Reference([]), configuration)
+    model_block = ModelBlock(configuration.root_model())
+    for component in model_block.components.values():
+        for group in component.o_i_s_groups:
+            if group.o_i_ports and group.s_ports:
+                gap = min(p.x for p in group.s_ports) - max(
+                    p.x for p in group.o_i_ports
+                )
+                assert gap >= settings.lane_margin + settings.o_i_s_gap
