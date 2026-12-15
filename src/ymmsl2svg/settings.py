@@ -33,6 +33,9 @@ class Settings:
     o_i_s_gap: float = 2 * port_size
     """Minimum space between the O_I ports (on the left) and the S ports (on the right)
     below a component, per subtimeline."""
+    subtimeline_gap: float = port_size
+    """Space between the subtimelines below a component, and so between their O_I and S
+    ports."""
     conduit_width: float = 2
 
 

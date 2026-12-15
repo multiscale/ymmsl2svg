@@ -1,3 +1,4 @@
+import itertools
 from pathlib import Path
 
 import pytest
@@ -88,3 +89,19 @@ def test_o_i_s_gap(path: Path) -> None:
                     p.x for p in group.o_i_ports
                 )
                 assert gap >= settings.lane_margin + settings.o_i_s_gap
+
+
+@pytest.mark.parametrize("path", configuration_files, ids=_fname)
+def test_subtimeline_gap(path: Path) -> None:
+    """Below each component, the ports of neighbouring subtimelines are at least
+    settings.subtimeline_gap apart (between the lanes that the ports are in)."""
+    configuration = ymmsl.load_as(Configuration, path)
+    resolve(Reference([]), configuration)
+    model_block = ModelBlock(configuration.root_model())
+    for component in model_block.components.values():
+        groups = [g for g in component.o_i_s_groups if g.o_i_ports or g.s_ports]
+        for left, right in itertools.pairwise(groups):
+            gap = min(p.x for p in right.o_i_ports + right.s_ports) - max(
+                p.x for p in left.o_i_ports + left.s_ports
+            )
+            assert gap >= settings.lane_margin + settings.subtimeline_gap
