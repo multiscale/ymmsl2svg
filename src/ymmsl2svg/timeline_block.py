@@ -109,10 +109,10 @@ class TimelineBlock(SvgBlock):
             component.width for component in self.components
         )
 
-    def widen(self, width: float) -> None:
-        """Make this timeline `width` wide (if wider than it is), to span the parent
-        component together with its sibling subtimelines."""
-        self.width = max(self.width, width)
+    def widen(self, extra: float) -> None:
+        """Make this timeline `extra` wider, to span the parent component together with
+        its sibling subtimelines."""
+        self.width += extra
 
     def calc_position(self, x: float, y: float) -> None:
         """Position this timeline and everything in it.

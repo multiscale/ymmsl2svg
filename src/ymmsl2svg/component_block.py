@@ -137,7 +137,7 @@ class ComponentBlock(SvgBlock):
         # O_I and S ports are at its outer left and right
         extra = self.component_width - subtimeline_width
         for subtl in self.subtimelines:
-            subtl.widen(subtl.width + extra / len(self.subtimelines))
+            subtl.widen(extra / len(self.subtimelines))
         self.component_height = self.minimum_component_height
         self.f_init_group.calc_size()
         self.o_f_group.calc_size()
