@@ -33,8 +33,7 @@ class Settings:
     port_group_gap: float = 2 * port_size
     """Minimum horizontal distance between groups of O_I and S ports."""
     subtimeline_gap: float = port_size
-    """Space between the subtimelines below a component, and so between their O_I and S
-    ports."""
+    """Horizontal distance between subtimelines of a component."""
     conduit_width: float = 2
 
 

@@ -130,12 +130,9 @@ class ComponentBlock(SvgBlock):
             subtl.calc_size()
 
         # One gap between each pair of neighbouring subtimelines, so n - 1 gaps
-        total_subtimeline_gap = settings.subtimeline_gap * max(
-            len(self.subtimelines) - 1, 0
-        )
-        subtimeline_width = (
-            sum(subtl.width for subtl in self.subtimelines) + total_subtimeline_gap
-        )
+        # (negative without subtimelines, but then the max below ignores it)
+        subtl_gap = settings.subtimeline_gap * (len(self.subtimelines) - 1)
+        subtimeline_width = sum(subtl.width for subtl in self.subtimelines) + subtl_gap
         text_width = self.estimate_name_width() + 2 * settings.text_margin
         self.component_width = max(
             settings.component_width, subtimeline_width, text_width
