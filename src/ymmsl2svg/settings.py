@@ -30,6 +30,8 @@ class Settings:
     S ports are spaced the same way, so they can line up with the lanes below them, and
     so are the F_INIT and O_F ports of the model, which line up with the lanes of the
     top duct."""
+    port_group_gap: float = 2 * port_size
+    """Minimum horizontal distance between groups of O_I and S ports."""
     conduit_width: float = 2
 
 

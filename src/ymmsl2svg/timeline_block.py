@@ -6,6 +6,7 @@ from ymmsl.v0_2 import Reference
 from ymmsl2svg.base import SvgBlock
 from ymmsl2svg.component_block import ComponentBlock
 from ymmsl2svg.conduit_ducts import VerticalDuct
+from ymmsl2svg.port_groups import HorizontalPortGroup
 from ymmsl2svg.timeline_layer import TimelineLayer
 from ymmsl2svg.timeline_tree import TimelineTree
 
@@ -21,24 +22,24 @@ class TimelineBlock(SvgBlock):
         super().__init__()
 
         self.tree = tree
-        if len(tree.parent_components) > 1:
-            raise NotImplementedError(
-                "Visualization for interact coupling is not yet implemented."
-            )
         self.layer = layer
         layer.add(self)
 
         self.parent: ComponentBlock | None = None
         """Parent component of this timeline (set by ComponentBlock.add_subtimeline),
         None for the root timeline."""
+        self.port_group: HorizontalPortGroup | None = None
+        """O_I and S ports of the parent component that send/receive in this timeline
+        (set by ComponentBlock.add_subtimeline)."""
 
         self.top_duct = layer.duct
         """Horizontal duct above this timeline: that of its layer, shared with all
         timelines in the layer."""
         self.vertical_ducts: list[VerticalDuct] = [
-            VerticalDuct() for _ in range(len(tree.components) + 1)
+            VerticalDuct() for _ in range(max(len(tree.components), 1) + 1)
         ]
-        """Vertical ducts left and right of each component."""
+        """Vertical ducts left and right of each component. A timeline without
+        components has one at each end."""
 
         # Order of components is determined by TimelineTree. Each component gets the
         # subtimelines that its O_I and S ports send/receive in.
@@ -89,31 +90,49 @@ class TimelineBlock(SvgBlock):
             subtimeline.sort_input_ports(key)
 
     def calc_size(self) -> None:
-        """Calculate the width of this timeline and everything in it.
+        """Calculate the width of this timeline and everything in it, at least as wide
+        as its port group.
 
         Its height is not needed: the timeline layers determine the heights. They must
-        be calculated first.
+        be calculated first, and so must the size of the port group.
         """
         for component in self.components:
             component.calc_size()  # N.B. this includes the subtimelines
-        self.width = sum(duct.width for duct in self.vertical_ducts) + sum(
+        self.width = self.content_width
+        if self.port_group is not None:  # None for the root timeline
+            self.width = max(self.width, self.port_group.width)
+
+    @property
+    def content_width(self) -> float:
+        """Width of the vertical ducts and components of this timeline."""
+        return sum(duct.width for duct in self.vertical_ducts) + sum(
             component.width for component in self.components
         )
+
+    def widen(self, extra: float) -> None:
+        """Make this timeline `extra` wider, to span the parent component together with
+        its sibling subtimelines."""
+        self.width += extra
 
     def calc_position(self, x: float, y: float) -> None:
         """Position this timeline and everything in it.
 
-        The vertical ducts and components are placed alternately left to right, the
-        components below the top duct (which is positioned by the TimelineLayer).
+        The vertical ducts and components are placed alternately left to right, centred
+        in the timeline, the components below the top duct (which is positioned by the
+        TimelineLayer). The first and last vertical duct go at the left and right edge,
+        for the port group.
         """
         self.x, self.y = x, y
         y += self.top_duct.height
+        x += (self.width - self.content_width) // 2
         for duct, component in zip(self.vertical_ducts, self.components):
             duct.x = x
             x += duct.width
             component.calc_position(x, y)
             x += component.width
-        self.vertical_ducts[-1].x = x
+        first, last = self.vertical_ducts[0], self.vertical_ducts[-1]
+        first.x = self.x
+        last.x = self.x + self.width - last.width
 
     def to_svg(self) -> svg.G:
         """Build the SVG representing this timeline."""

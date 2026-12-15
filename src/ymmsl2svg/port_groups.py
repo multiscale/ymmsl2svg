@@ -210,17 +210,22 @@ class HorizontalPortGroup(SvgBlock):
         return settings.port_size
 
     def calc_size(self) -> None:
-        """Calculate the size: as wide as the subtimeline, and wide enough for all
-        ports side by side.
+        """Calculate the size: one row of ports, so minimum_height high. The width is
+        the sum of:
+        - the first vertical duct of the subtimeline (holds the O_I ports above a lane)
+        - lane_margin per other port (not above a lane)
+        - port_group_gap (between the O_I and S ports)
+        - the last vertical duct of the subtimeline (holds the S ports above a lane)
 
-        The latter matters when the subtimeline has no components: then it has no
-        width, and its ports are either disconnected or connected to a matching
-        timeline.
-
-        The subtimeline's size must be calculated first.
+        The lanes of the vertical ducts must be assigned first.
         """
-        num_ports = len(self.o_i_ports) + len(self.s_ports)
-        self.width = max(self.subtimeline.width, num_ports * settings.lane_margin)
+        other_ports = [p for p in self.o_i_ports + self.s_ports if p.lane is None]
+        self.width = (
+            self.subtimeline.vertical_ducts[0].width
+            + len(other_ports) * settings.lane_margin
+            + settings.port_group_gap
+            + self.subtimeline.vertical_ducts[-1].width
+        )
         self.height = self.minimum_height
 
     def calc_position(self, x: float, y: float) -> None:
@@ -230,14 +235,6 @@ class HorizontalPortGroup(SvgBlock):
         """
         self.x, self.y = x, y
         port_y = self.y + self.height
-        if not self.subtimeline.components:
-            # The ports are disconnected or connected to a matching timeline: put them
-            # side by side, O_I ports first (as below)
-            port_x = self.x + settings.lane_margin / 2
-            for port in self.o_i_ports + self.s_ports:
-                port.x, port.y = port_x, port_y
-                port_x += settings.lane_margin
-            return
         # A port whose conduits go straight down (O_I) or up (S) to a vertical duct of
         # the subtimeline is placed above its lane in that duct. The other O_I ports go
         # to the right of the first vertical duct, the other S ports to the left of the

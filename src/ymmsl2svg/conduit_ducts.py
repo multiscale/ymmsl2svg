@@ -138,7 +138,8 @@ class VerticalDuct(Duct):
     """Duct between two components of a timeline, with vertical lanes.
 
     A timeline with N components has N + 1 of these (TimelineBlock.vertical_ducts):
-    each component sits between its left_duct and its right_duct.
+    each component sits between its left_duct and its right_duct. A timeline without
+    components has 2, one at each end.
     """
 
     horizontal = False

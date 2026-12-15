@@ -211,21 +211,18 @@ class ConduitRouter:
             return self._side_port_ducts(port)
 
         # O_I and S ports connect to the top duct of their subtimeline, or straight to
-        # the first (O_I) or last (S) vertical duct of their subtimeline
+        # the first (O_I) or last (S) vertical duct of their subtimeline. In the top
+        # duct, each port has a key of its own, in the order they are drawn: the O_I
+        # ports right of the first vertical duct, the S ports left of the last.
         assert isinstance(port.group, HorizontalPortGroup)
         subtimeline = port.group.subtimeline
-        if not subtimeline.components:
-            # Ports side by side, O_I first, each with its own key. Top duct only: the
-            # lone vertical duct would draw a conduit between them as a flat line
-            ports = port.group.o_i_ports + port.group.s_ports
-            key = self.grid.key(subtimeline.vertical_ducts[0]) + 1 + ports.index(port)
-            return [(subtimeline.top_duct, Attachment(key, "up"))]
+        ports = port.group.ports(port.operator)
         if port.operator is Operator.O_I:
             vertical_duct = subtimeline.vertical_ducts[0]
-            key = self.grid.key(vertical_duct) + 1
+            key = self.grid.key(vertical_duct) + 1 + ports.index(port)
         else:
             vertical_duct = subtimeline.vertical_ducts[-1]
-            key = self.grid.key(vertical_duct) - 1
+            key = self.grid.key(vertical_duct) - len(ports) + ports.index(port)
         return [
             (vertical_duct, Attachment(VERTICAL_DUCT_TOP, None)),
             (subtimeline.top_duct, Attachment(key, "up")),
