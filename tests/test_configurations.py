@@ -76,9 +76,9 @@ def test_idempotent(path: Path) -> None:
 
 
 @pytest.mark.parametrize("path", configuration_files, ids=_fname)
-def test_o_i_s_gap(path: Path) -> None:
+def test_port_group_gap(path: Path) -> None:
     """Below each component, the O_I ports are left of the S ports, at least
-    settings.o_i_s_gap apart (between the lanes that the ports are in)."""
+    settings.port_group_gap apart (between the lanes that the ports are in)."""
     configuration = ymmsl.load_as(Configuration, path)
     resolve(Reference([]), configuration)
     model_block = ModelBlock(configuration.root_model())
@@ -88,7 +88,7 @@ def test_o_i_s_gap(path: Path) -> None:
                 gap = min(p.x for p in group.s_ports) - max(
                     p.x for p in group.o_i_ports
                 )
-                assert gap >= settings.lane_margin + settings.o_i_s_gap
+                assert gap >= settings.lane_margin + settings.port_group_gap
 
 
 @pytest.mark.parametrize("path", configuration_files, ids=_fname)

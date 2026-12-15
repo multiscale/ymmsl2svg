@@ -30,9 +30,8 @@ class Settings:
     S ports are spaced the same way, so they can line up with the lanes below them, and
     so are the F_INIT and O_F ports of the model, which line up with the lanes of the
     top duct."""
-    o_i_s_gap: float = 2 * port_size
-    """Minimum space between the O_I ports (on the left) and the S ports (on the right)
-    below a component, per subtimeline."""
+    port_group_gap: float = 2 * port_size
+    """Minimum horizontal distance between groups of O_I and S ports."""
     subtimeline_gap: float = port_size
     """Space between the subtimelines below a component, and so between their O_I and S
     ports."""
