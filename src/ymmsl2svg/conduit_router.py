@@ -20,7 +20,10 @@ step 7:
 5. Port alignment: O_I and S ports move above the lane their conduit drops into
    (_align_ports).
 6. Layout (ModelBlock.calc_layout): ducts get their size from their number of lanes,
-   and the components are placed around them.
+   and the components are placed around them. Lanes at the bottom of the root top
+   duct that only hold conduits of model ports going straight down the first or last
+   vertical duct lie beside the components of the root timeline, not above them (see
+   max_model_port_lanes_beside).
 7. Drawing: each route alternates between the x of a vertical lane and the y of a
    horizontal lane, and only bends between ducts (ConduitRoute.to_svg).
 """
@@ -44,6 +47,7 @@ from ymmsl2svg.conduit_ducts import (
     ConduitRoute,
     Duct,
     HorizontalDuct,
+    Lane,
     Side,
     Step,
 )
@@ -182,6 +186,50 @@ class ConduitRouter:
             for index, port in enumerate(connected):
                 pinned.setdefault(self._model_port_groups[port.name], index)
         return pinned
+
+    def max_model_port_lanes_beside(self) -> int:
+        """Number of lanes at the bottom of the root top duct that could lie beside the
+        components of the root timeline (see HorizontalDuct.n_model_port_lanes_beside):
+        all their groups stay left of the first or right of the last vertical duct of
+        the root timeline, between a model port and that duct, so the lanes are unused
+        above the components."""
+        duct = self._root_top_duct
+        vertical_ducts = self.model_block.timeline_block.vertical_ducts
+        left = self.grid.key(vertical_ducts[0])
+        right = self.grid.key(vertical_ducts[-1])
+
+        def at_edge(group: ConduitGroup) -> bool:
+            keys = [attachment.key for attachment in duct.attachments[group]]
+            return max(keys) <= left or min(keys) >= right
+
+        def lane_at_edge(lane: Lane) -> bool:
+            return all(at_edge(group) for group in lane.groups)
+
+        return len(list(itertools.takewhile(lane_at_edge, reversed(duct.lanes))))
+
+    def model_port_lanes_beside_go_down(self) -> bool:
+        """Whether, with the current layout, the conduits in the model port lanes beside
+        the components (see HorizontalDuct.model_port_lanes_beside) go down from their
+        lane, not up: then they nest like they do when the lanes are above the
+        components, and don't cross more conduits."""
+        duct = self._root_top_duct
+        beside = {
+            group for lane in duct.model_port_lanes_beside for group in lane.groups
+        }
+        for route in self.routes:
+            if route.group not in beside:
+                continue
+            # The route goes from a model port through the root top duct into the
+            # first vertical duct (F_INIT), or the other way around (O_F)
+            f_init = route.steps[0].duct is duct
+            steps = route.steps if f_init else route.steps[::-1]
+            if len(steps) > 2:  # Step after the vertical duct
+                y = steps[2].duct.lane_of(route.group).pos
+            else:
+                y = self._endpoint(route, sending=not f_init)[1]
+            if y < duct.lane_of(route.group).pos:
+                return False
+        return True
 
     def _assignment_order(self, duct: Duct) -> tuple[int, bool, int]:
         """Sort key for the order of assigning lanes (see __init__): deepest first,

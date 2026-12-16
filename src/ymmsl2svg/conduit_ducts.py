@@ -167,11 +167,24 @@ class HorizontalDuct(Duct):
     after = "down"
     y: float = 0
     """y-position of the top edge (set by TimelineLayer.calc_position)."""
+    n_model_port_lanes_beside: int = 0
+    """Number of lanes at the bottom of this duct that are only used where their
+    conduits enter or leave the model, not above the components, so they don't add to
+    its height. Only set for the root top duct, for the model ports (see
+    ConduitRouter.max_model_port_lanes_beside)."""
 
     @property
     def height(self) -> float:
-        """Height of this duct: high enough for all lanes."""
-        return self.size
+        """Height of this duct above the components: all lanes but the model port lanes
+        beside them (see n_model_port_lanes_beside). Use size for the bottom of the
+        last lane."""
+        return self.size - self.n_model_port_lanes_beside * settings.lane_margin
+
+    @property
+    def model_port_lanes_beside(self) -> list[Lane]:
+        """The bottom n_model_port_lanes_beside lanes, which lie beside the components
+        of the root timeline (see n_model_port_lanes_beside)."""
+        return self.lanes[len(self.lanes) - self.n_model_port_lanes_beside :]
 
 
 @dataclass

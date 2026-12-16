@@ -1,0 +1,24 @@
+ymmsl_version: v0.2
+
+description: Model ports whose lanes can or can't lie beside the components
+models:
+  model_port_lanes:
+    ports:
+      f_init: multi deep
+      o_f: out
+    components:
+      first:
+        description: First
+        ports:
+          f_init: a b
+          o_f: x
+      second:
+        description: Second
+        ports:
+          f_init: c d
+          o_f: y
+    conduits:
+      multi: [first.a, first.b]
+      deep: second.c
+      first.x: second.d
+      second.y: out

@@ -181,8 +181,15 @@ class ModelBlock(SvgBlock):
 
         self.timeline_layer.calc_size()
         self.timeline_block.calc_size()
-        self.timeline_layer.calc_position(margin)
-        self.timeline_block.calc_position(margin, margin)
+        # The lanes of the top duct that only lead from a model port to the vertical
+        # duct at the model's edge lie beside the components of the root timeline
+        # instead of above them, as long as their conduits still go down from there
+        for n_beside in range(self.router.max_model_port_lanes_beside(), -1, -1):
+            self.top_duct.n_model_port_lanes_beside = n_beside
+            self.timeline_layer.calc_position(margin)
+            self.timeline_block.calc_position(margin, margin)
+            if self.router.model_port_lanes_beside_go_down():
+                break
 
         # Disconnected model ports are stacked below the lanes of the top duct
         disconnected = max(
@@ -192,7 +199,7 @@ class ModelBlock(SvgBlock):
         self.width = self.timeline_block.width + 2 * margin
         self.height = 2 * margin + max(
             self.timeline_layer.total_height,
-            self.top_duct.height + disconnected * settings.lane_margin,
+            self.top_duct.size + disconnected * settings.lane_margin,
         )
 
     def to_svg(self) -> svg.G:
@@ -215,7 +222,7 @@ class ModelBlock(SvgBlock):
             (self.f_init_ports, "#port-f_init", pm - settings.port_size),
             (self.o_f_ports, "#port-o_f", self.width - pm + settings.port_size),
         ):
-            disconnected_y = self.top_duct.y + self.top_duct.height
+            disconnected_y = self.top_duct.y + self.top_duct.size
             for port in ports:
                 if self.conduits_per_port[port.name]:
                     _, y = self.router.model_port_position(port.name)
