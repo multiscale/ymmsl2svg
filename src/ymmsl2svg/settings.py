@@ -32,6 +32,8 @@ class Settings:
     top duct."""
     port_group_gap: float = 2 * port_size
     """Minimum horizontal distance between groups of O_I and S ports."""
+    subtimeline_gap: float = port_size
+    """Horizontal distance between subtimelines of a component."""
     conduit_width: float = 2
 
 

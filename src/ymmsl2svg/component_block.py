@@ -129,7 +129,10 @@ class ComponentBlock(SvgBlock):
             group.calc_size()  # The subtimeline is at least as wide as its port group
             subtl.calc_size()
 
-        subtimeline_width = sum(subtl.width for subtl in self.subtimelines)
+        # One gap between each pair of neighbouring subtimelines, so n - 1 gaps
+        # (negative without subtimelines, but then the max below ignores it)
+        subtl_gap = settings.subtimeline_gap * (len(self.subtimelines) - 1)
+        subtimeline_width = sum(subtl.width for subtl in self.subtimelines) + subtl_gap
         text_width = self.estimate_name_width() + 2 * settings.text_margin
         self.component_width = max(
             settings.component_width, subtimeline_width, text_width
@@ -153,6 +156,14 @@ class ComponentBlock(SvgBlock):
     def calc_position(self, x: float, y: float) -> None:
         """Position this component, its ports and its subtimelines.
 
+        - The F_INIT and O_F ports go left and right of the component.
+        - The subtimelines go side by side below it, settings.subtimeline_gap apart,
+          spanning the component (see calc_size).
+        - The O_I and S ports of each subtimeline go right below the component, above
+          that subtimeline.
+        - The subtimelines are aligned with the next timeline layer, so they may be
+          lower than the O_I and S ports: the conduits then extend up to the ports.
+
         Args:
             x: Left edge of this component.
             y: Top of the component row of the timeline layer. The component rectangle
@@ -161,16 +172,9 @@ class ComponentBlock(SvgBlock):
         self.x = x
         self.y = y + (self.timeline.layer.component_height - self.component_height) // 2
 
-        # The F_INIT and O_F ports go left and right of the component
         self.f_init_group.calc_position(self.x, self.y)
         self.o_f_group.calc_position(self.component_x + self.component_width, self.y)
 
-        # The subtimelines go side by side, left to right, spanning the component (see
-        # calc_size). The O_I and S ports for each subtimeline go right below the
-        # component, above the subtimeline (which is at least as wide as its port
-        # group). The subtimelines are aligned with the next timeline layer, so they
-        # may be lower than the bottom of the port group: the conduits then extend up
-        # to the ports.
         x = self.component_x
         subtimeline_y = (
             y
@@ -182,7 +186,7 @@ class ComponentBlock(SvgBlock):
             # port group, which puts its ports above their lanes.
             subtl.calc_position(x, subtimeline_y)
             group.calc_position(x, self.y + self.component_height)
-            x += subtl.width
+            x += subtl.width + settings.subtimeline_gap
 
     @property
     def o_i_s_height(self) -> float:
