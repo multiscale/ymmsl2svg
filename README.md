@@ -57,27 +57,17 @@ ymmsl2svg workflow.ymmsl -o workflow.svg
 ymmsl2svg --help
 ```
 
-The settings change the layout, for example
-`ymmsl2svg workflow.ymmsl -o workflow.svg --collapse-conduits --component-width 150`:
+Every setting in [settings.py](src/ymmsl2svg/settings.py) can be set on the command
+line, of both `ymmsl2svg` and `ymmsl2svg-live`: `component_width` becomes
+`--component-width`, and on/off settings such as `collapse_conduits` become a pair
+`--collapse-conduits/--no-collapse-conduits`. For example:
 
-| Setting | Default | Description |
-| --- | --- | --- |
-| `--collapse-conduits` | off | Draw one conduit per pair of connected components, instead of one per pair of ports. |
-| `--no-resequence-ports` | reorder | Keep the port order of the yMMSL file, instead of reordering ports to reduce crossing conduits. |
-| `--component-width` | 100 | Minimum width of a component. |
-| `--component-height` | 50 | Minimum height of a component. |
-| `--component-border` | 2 | Border width of a component. |
-| `--model-border` | 2 | Border width of the model. |
-| `--text-margin` | 5 | Approximate margin around the component name. |
-| `--port-size` | 7 | Space for a port; changes the spacing, not the size of the port symbols. |
-| `--port-margin` | 10 | Distance between the centers of two ports. |
-| `--port-group-gap` | 14 | Minimum horizontal distance between groups of O_I and S ports. |
-| `--subtimeline-gap` | 7 | Horizontal distance between the subtimelines of a component. |
-| `--lane-margin` | 8 | Distance between conduits that run side by side; must be at least `--port-size` and more than `--conduit-width`. |
-| `--conduit-width` | 2 | Line width of a conduit. |
+```bash
+ymmsl2svg workflow.ymmsl -o workflow.svg --collapse-conduits --component-width 150
+```
 
-The defaults of `--port-group-gap` and `--subtimeline-gap` do not follow `--port-size`:
-set them as well if you change it.
+`ymmsl2svg --help` lists them all with their defaults; `settings.py` describes what
+each one does.
 
 ### Live viewer
 
@@ -98,8 +88,7 @@ the address printed in the terminal, `http://127.0.0.1:8765`, into your browser.
 `--no-open-browser` if you don't want a browser to open automatically. If that address
 is already in use, choose another number with `--port`, for example `--port 12345`.
 
-`ymmsl2svg-live` takes the same settings as `ymmsl2svg`; run `ymmsl2svg-live --help` for
-all options.
+Run `ymmsl2svg-live --help` for all options.
 
 ### Python
 
