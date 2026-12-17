@@ -52,9 +52,6 @@ pip install ymmsl2svg
 ```bash
 # Create 'workflow.svg' from the root model in 'workflow.ymmsl'
 ymmsl2svg workflow.ymmsl -o workflow.svg
-
-# Show all options and settings
-ymmsl2svg --help
 ```
 
 Every setting in [settings.py](src/ymmsl2svg/settings.py) can be set on the command
@@ -66,8 +63,8 @@ line, of both `ymmsl2svg` and `ymmsl2svg-live`: `component_width` becomes
 ymmsl2svg workflow.ymmsl -o workflow.svg --collapse-conduits --component-width 150
 ```
 
-`ymmsl2svg --help` lists them all with their defaults; `settings.py` describes what
-each one does.
+`ymmsl2svg --help` lists all options and settings with their defaults; `settings.py`
+describes what each setting does.
 
 ### Live viewer
 
