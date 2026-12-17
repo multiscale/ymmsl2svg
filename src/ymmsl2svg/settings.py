@@ -36,6 +36,10 @@ class Settings:
     """Horizontal distance between subtimelines of a component."""
     conduit_width: float = 2
 
+    collapse_conduits: bool = False
+    """Draw one conduit per dependency between two components, instead of one per pair
+    of ports: parallel conduits are bundled before the layout (see collapse)."""
+
 
 # Singleton object for global settings
 settings = Settings()
