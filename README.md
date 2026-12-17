@@ -25,7 +25,8 @@ ports (open circles).
 
 **Several and nested subtimelines**: `macro` calls `micro_a` and `meso_b` in two
 separate subtimelines, and `meso_b` has two subtimelines of its own. The conduits from
-`source` and to `sink` have filters, which are not drawn.
+`source` and to `sink` have filters: they are drawn like any other conduit, between
+the timelines that the filters connect.
 
 [![Several and nested subtimelines](examples/three-subtimelines-with-filters.svg)](https://raw.githubusercontent.com/multiscale/ymmsl2svg/refs/heads/main/examples/three-subtimelines-with-filters.svg)
 
