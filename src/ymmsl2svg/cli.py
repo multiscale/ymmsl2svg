@@ -1,27 +1,40 @@
 import logging
 import sys
+from collections.abc import Callable
+from dataclasses import fields
 from pathlib import Path
 from typing import TextIO
 
 import click
 
 from ymmsl2svg import ymmsl2svg
-from ymmsl2svg.settings import settings
+from ymmsl2svg.settings import Settings, settings
 
 _path_type = click.Path(exists=True, path_type=Path)
+
+
+def settings_options(command: Callable) -> Callable:
+    """Add an option for each setting to a click command, which sets it."""
+    for field in reversed(fields(Settings)):  # Reversed: list them in field order
+        name = field.name.replace("_", "-")
+        command = click.option(
+            f"--{name}/--no-{name}" if field.type is bool else f"--{name}",
+            field.name,
+            type=field.type,
+            default=field.default,
+            show_default=True,
+            expose_value=False,
+            callback=lambda ctx, param, value: setattr(settings, param.name, value),
+        )(command)
+    return command
 
 
 @click.command(no_args_is_help=True)
 @click.argument("ymmsl_files", nargs=-1, required=True, type=_path_type)
 @click.option("-o", "--output", type=click.File("w"), help="Output file name.")
-@click.option(
-    "--collapse-conduits",
-    is_flag=True,
-    help="Draw one conduit per dependency between two components, instead of one "
-    "per pair of ports.",
-)
+@settings_options
 @click.version_option()
-def main(ymmsl_files: list[Path], output: TextIO | None, collapse_conduits: bool):
+def main(ymmsl_files: list[Path], output: TextIO | None):
     """Generate an SVG visualization for the provided yMMSL.
 
     By default the generated SVG is printed to the console output. Use the -o/--output
@@ -38,7 +51,6 @@ def main(ymmsl_files: list[Path], output: TextIO | None, collapse_conduits: bool
             "Stacking multiple yMMSL files is not yet implemented"
         )
 
-    settings.collapse_conduits = collapse_conduits
     svg = ymmsl2svg(ymmsl_files[0])
 
     if output is None:
