@@ -13,7 +13,7 @@ from ymmsl2svg.port_groups import (
     PortGroup,
     VerticalPortGroup,
 )
-from ymmsl2svg.settings import settings
+from ymmsl2svg._settings import settings
 
 if TYPE_CHECKING:
     from ymmsl2svg.timeline_block import TimelineBlock
