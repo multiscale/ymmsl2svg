@@ -6,7 +6,7 @@ from ymmsl.v0_2 import Conduit, Identifier, Operator, Port, Reference
 from ymmsl.v0_2.timeline_resolver import MUSCLE_SETTINGS_IN
 
 from ymmsl2svg.base import SvgBlock
-from ymmsl2svg.settings import settings
+from ymmsl2svg._settings import settings
 
 if TYPE_CHECKING:
     from ymmsl2svg.component_block import ComponentBlock

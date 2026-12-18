@@ -5,7 +5,7 @@ import ymmsl
 from ymmsl.v0_2 import Configuration, Reference, resolve
 
 from ymmsl2svg.collapse import collapse_conduits
-from ymmsl2svg.settings import settings
+from ymmsl2svg._settings import settings
 from ymmsl2svg.svg_builder import SVGBuilder
 
 

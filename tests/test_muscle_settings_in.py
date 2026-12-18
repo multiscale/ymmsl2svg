@@ -7,9 +7,9 @@ import pytest
 import ymmsl
 from ymmsl.v0_2 import Configuration, Operator, Reference, resolve
 
+from ymmsl2svg._settings import settings
 from ymmsl2svg.collapse import collapse_conduits
 from ymmsl2svg.model_block import ModelBlock
-from ymmsl2svg.settings import settings
 
 MUSCLE_SETTINGS_IN = (
     Path(__file__).parent / "configurations" / "muscle-settings-in.ymmsl"

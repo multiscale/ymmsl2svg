@@ -50,7 +50,7 @@ from ymmsl2svg.conduit_ducts import (
     Step,
 )
 from ymmsl2svg.port_groups import HorizontalPortGroup, PortBlock
-from ymmsl2svg.settings import settings
+from ymmsl2svg._settings import settings
 
 if TYPE_CHECKING:
     from ymmsl2svg.model_block import ModelBlock
