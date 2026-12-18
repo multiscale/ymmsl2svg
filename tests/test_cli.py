@@ -36,14 +36,6 @@ models:
 """
 
 
-def test_multiple_files(tmp_path) -> None:
-    settings_file = tmp_path / "settings.ymmsl"
-    settings_file.write_text("ymmsl_version: v0.2\n\nsettings:\n  first.x: 1\n")
-    result = CliRunner().invoke(cli.main, [str(ymmsl_file), str(settings_file)])
-    assert result.exit_code == 0, result.output
-    assert "<svg" in result.output
-
-
 def test_model_option(tmp_path) -> None:
     models_file = tmp_path / "models.ymmsl"
     models_file.write_text(two_models)

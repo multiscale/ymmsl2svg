@@ -9,10 +9,8 @@ from pathlib import Path
 from typing import TextIO
 
 import click
-import ymmsl
-from ymmsl.v0_2 import Configuration
 
-from ymmsl2svg import configuration2svg
+from ymmsl2svg import ymmsl2svg
 from ymmsl2svg.settings import Settings, settings
 
 _path_type = click.Path(exists=True, path_type=Path)
@@ -42,7 +40,7 @@ def model_option(command: Callable) -> Callable:
     return click.option(
         "-m",
         "--model",
-        help="Draw the specified model, which must be present in the yMMSL files.",
+        help="Draw the specified model, which must be present in the yMMSL file.",
     )(command)
 
 
@@ -78,19 +76,20 @@ def main(ymmsl_files: list[Path], output: TextIO | None, model: str | None):
     option to specify an output file. The output file will be overwritten if it already
     exists!
 
-    The yMMSL files are combined in the given order. Use the -m/--model option to
-    choose the model to draw if there is more than one root model.
+    Use the -m/--model option to choose the model to draw if there is more than one
+    root model.
 
     \b
     Arguments:
-      YMMSL_FILES:  The yMMSL files containing the model you want to visualize.
+      YMMSL_FILES:  The yMMSL file containing the model you want to visualize.
     """
     logging.basicConfig(format="%(asctime)s %(name)s %(levelname)s: %(message)s")
-    configuration = ymmsl.load_as(Configuration, ymmsl_files[0])
-    for ymmsl_file in ymmsl_files[1:]:
-        configuration.update(ymmsl.load_as(Configuration, ymmsl_file))
+    if len(ymmsl_files) > 1:
+        raise NotImplementedError(
+            "Stacking multiple yMMSL files is not yet implemented"
+        )
 
-    svg = configuration2svg(configuration, model)
+    svg = ymmsl2svg(ymmsl_files[0], model)
 
     if output is None:
         output = sys.stdout
