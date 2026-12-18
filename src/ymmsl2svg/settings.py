@@ -35,6 +35,7 @@ class Settings:
     subtimeline_gap: float = port_size
     """Horizontal distance between subtimelines of a component."""
     conduit_width: float = 2
+    """Line width of the conduits."""
 
 
 # Singleton object for global settings
