@@ -16,6 +16,7 @@ joined with "__", so its tooltip lists them.
 
 from copy import deepcopy
 from itertools import groupby
+from typing import cast
 
 from ymmsl.v0_2 import (
     Conduit,
@@ -46,21 +47,18 @@ def collapse_conduits(model: Model) -> Model:
     new_ports: dict[Reference, Port] = {}
     conduit_groups = []
 
+    def _conduit_key(port_ref: Reference) -> _Key:
+        component, name = port_ref[:-1], cast(Identifier, port_ref[-1])
+        port = (model if not component else model.components[component]).ports[name]
+        return (component, port.operator.name, port.timeline)
+
     def conduit_sender_key(conduit: Conduit) -> _Key:
         """Key to group conduits per (component, operator, timeline) of the sender."""
-        component_name = conduit.sending_component()
-        port = (model.components[component_name] if component_name else model).ports[
-            conduit.sending_port()
-        ]
-        return (component_name, port.operator.name, port.timeline)
+        return _conduit_key(conduit.sender)
 
     def conduit_receiver_key(conduit: Conduit) -> _Key:
         """Key to group conduits per (component, operator, timeline) of the receiver."""
-        component_name = conduit.receiving_component()
-        port = (model.components[component_name] if component_name else model).ports[
-            conduit.receiving_port()
-        ]
-        return (component_name, port.operator.name, port.timeline)
+        return _conduit_key(conduit.receiver)
 
     def merge_ports(key: _Key, ports: list[Reference]) -> None:
         """Create a new port for these original ports and register in merged."""
