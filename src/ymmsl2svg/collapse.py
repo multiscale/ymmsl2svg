@@ -1,10 +1,17 @@
 """Collapse parallel conduits into one conduit per dependency.
 
 A pre-processing step for settings.collapse_conduits: it rewrites the yMMSL model
-before the layout, which itself is unchanged. Conduits between the same two
-components, ports with the same operators and timelines, and the same filters are
-bundled into one conduit between two new ports. A new port is named after the ports
-it replaces, joined with "__", so its tooltip lists them.
+before the SVG is generated, so the SVG generation code needs no changes. In two
+steps:
+
+1. The sending ports of each component (or of the model: its F_INIT ports) with the
+   same operator and timeline are merged into one port.
+2. The conduits from one merged sending port to the same component, to receiving ports
+   with the same operator and timeline, and with the same filters, are bundled into one
+   conduit to a merged receiving port.
+
+Disconnected ports are removed. A new port is named after the ports it replaces,
+joined with "__", so its tooltip lists them.
 """
 
 from collections import defaultdict
@@ -14,96 +21,75 @@ from ymmsl.v0_2 import (
     Conduit,
     Identifier,
     Model,
-    Operator,
     Port,
     Ports,
     Reference,
     check_timelines,
 )
+from ymmsl.v0_2.timeline_resolver import TimelineChecker
 
 
 def collapse_conduits(model: Model) -> Model:
     """Return a copy of the model with one conduit per dependency (see module docs).
 
-    Conduits to or from model ports are kept as they are: the model ports are the
-    interface of the model.
-
-    The timelines of the result are checked when the layout builds its timeline tree,
-    so a collapse that breaks them fails there with yMMSL's error.
+    The timelines of the result are checked when the SVG generation builds its
+    timeline tree, so a collapse that breaks them fails there with yMMSL's error.
     """
     checker = check_timelines(model)
 
-    def operator(component: Reference, port: Identifier) -> Operator:
-        return model.components[component].ports[port].operator
-
+    # Groups of ports that are merged, by key: one per merged sending port (1.), and
+    # one per bundle of conduits for the receiving ports (2.)
+    groups: dict[tuple, list[tuple[Reference, Identifier]]] = defaultdict(list)
     bundles: dict[tuple, list[Conduit]] = defaultdict(list)
     for conduit in model.conduits:
-        if not conduit.sending_component() or not conduit.receiving_component():
-            key: tuple = (conduit.sender, conduit.receiver)  # Model port: on its own
-        else:
-            key = (
-                conduit.sending_component(),
-                operator(conduit.sending_component(), conduit.sending_port()),
-                checker.timeline_for_port(conduit.sender, True),
-                conduit.receiving_component(),
-                operator(conduit.receiving_component(), conduit.receiving_port()),
-                checker.timeline_for_port(conduit.receiver, True),
-                tuple(conduit.filters),
-            )
-        bundles[key].append(conduit)
+        sender = (conduit.sending_component(), conduit.sending_port())
+        receiver = (conduit.receiving_component(), conduit.receiving_port())
+        sending = _group_key(model, checker, *sender)
+        receiving = _group_key(model, checker, *receiver)
+        groups[sending].append(sender)
+        bundles[sending, receiving, tuple(conduit.filters)].append(conduit)
+    for key, bundle in bundles.items():
+        groups[key] = [(c.receiving_component(), c.receiving_port()) for c in bundle]
 
-    new_ports: dict[Reference, dict[Identifier, Port]] = defaultdict(dict)
-    connected: set[Reference] = set()
+    merged: dict[Reference, Reference] = {}  # Original port -> port that replaces it
+    new_ports: dict[Reference, Port] = {}
+    for group in groups.values():
+        component = group[0][0]
+        port = _merged_port(_ports_of(model, component), [name for _, name in group])
+        new_ports[component + port.name] = port
+        merged |= {component + name: component + port.name for _, name in group}
 
-    def bundle_port(component: Reference, names: list[Identifier]) -> Reference:
-        """Add the port replacing ports `names` of `component`, return its name.
+    conduits = [
+        Conduit(str(merged[b[0].sender]), str(merged[b[0].receiver]), b[0].filters)
+        for b in bundles.values()
+    ]
 
-        Each port is in one bundle at most, except a sending port with several
-        conduits (multicast): it gets a port per bundle.
-        """
-        for name in names:
-            connected.add(component + name)
-        if not component:
-            return Reference(str(names[0]))  # Model port
-        ports = model.components[component].ports
-        original = ports[names[0]]
-        # Named in the order that the component declares its ports
-        ordered = [str(name) for name in ports if name in names]
-        base = name = "__".join(ordered)
-        number = 0
-        # Unique among the new ports and the ports that are kept
-        while Identifier(name) in new_ports[component] or (
-            Identifier(name) in ports and Identifier(name) not in names
-        ):
-            number += 1
-            name = f"{base}_{number}"
-        new_ports[component][Identifier(name)] = Port(
-            Identifier(name), original.operator, original.timeline
-        )
-        return Reference(name)
-
-    conduits = []
-    for bundle in bundles.values():
-        first = bundle[0]
-        sender = first.sending_component()
-        receiver = first.receiving_component()
-        sending = bundle_port(sender, [c.sending_port() for c in bundle])
-        receiving = bundle_port(receiver, [c.receiving_port() for c in bundle])
-        conduits.append(
-            Conduit(str(sender + sending), str(receiver + receiving), first.filters)
-        )
-
-    components = []
-    for component in model.components.values():
-        ports = list(new_ports[component.name].values()) + [
-            port
-            for port in component.ports.values()
-            if component.name + port.name not in connected
-        ]
-        collapsed = copy(component)
-        collapsed.ports = Ports(ports)
-        components.append(collapsed)
     result = copy(model)
-    result.components = {c.name: c for c in components}
+    result.components = {name: copy(c) for name, c in model.components.items()}
     result.conduits = conduits
+    for name, owner in [(Reference([]), result), *result.components.items()]:
+        # In the order of the first port each replaces, disconnected ports left out
+        replacing = [merged[name + p] for p in owner.ports if name + p in merged]
+        owner.ports = Ports([new_ports[port] for port in dict.fromkeys(replacing)])
     return result
+
+
+def _ports_of(model: Model, component: Reference) -> Ports:
+    """The ports of `component`, or of the model itself if it is empty."""
+    return model.components[component].ports if component else model.ports
+
+
+def _group_key(
+    model: Model, checker: TimelineChecker, component: Reference, port: Identifier
+) -> tuple:
+    """Ports with the same key are merged: same component, operator and timeline."""
+    operator = _ports_of(model, component)[port].operator
+    return (component, operator, checker.timeline_for_port(component + port, True))
+
+
+def _merged_port(ports: Ports, names: list[Identifier]) -> Port:
+    """The port replacing the ports `names` out of `ports` (of one component)."""
+    original = ports[names[0]]
+    # Named in the order that the component declares its ports
+    name = Identifier("__".join(str(port) for port in ports if port in names))
+    return Port(name, original.operator, original.timeline)

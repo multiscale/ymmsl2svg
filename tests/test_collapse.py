@@ -27,16 +27,17 @@ def _dependencies(model: Model) -> set[tuple[Reference, Reference]]:
 
 @pytest.mark.parametrize("path", configuration_files, ids=lambda path: path.name)
 def test_collapse_keeps_dependencies(path: Path) -> None:
-    """Every dependency between two components is kept, conduits to and from model
-    ports are untouched, and collapsing twice changes nothing more."""
+    """Every dependency between two components (or the model) is kept, every port is
+    connected, and collapsing twice changes nothing more."""
     model = _load(path)
     collapsed = collapse_conduits(model)
     conduits = [str(c) for c in collapsed.conduits]
     assert _dependencies(collapsed) == _dependencies(model)
     assert len(conduits) <= len(model.conduits)
-    for c in model.conduits:
-        if not c.sending_component() or not c.receiving_component():
-            assert str(c) in conduits
+    connected = {p for c in collapsed.conduits for p in (c.sender, c.receiver)}
+    assert {Reference(str(name)) for name in collapsed.ports} <= connected
+    for component in collapsed.components.values():
+        assert {component.name + name for name in component.ports} <= connected
     twice = collapse_conduits(collapsed)
     assert [str(c) for c in twice.conduits] == conduits
 
@@ -46,8 +47,8 @@ def test_evolutive_controller() -> None:
     collapsed = collapse_conduits(model)
     assert len(model.conduits) == 30
     assert len(collapsed.conduits) == 15
-    # One O_F port per receiving component, one F_INIT port per receiver
-    assert len(_ports(collapsed, "waveform_editor", Operator.O_F)) == 3
+    # One O_F port for all receivers, one F_INIT port per receiver
+    assert len(_ports(collapsed, "waveform_editor", Operator.O_F)) == 1
     assert len(_ports(collapsed, "nice_evo_rd", Operator.F_INIT)) == 1
     assert len(_ports(collapsed, "torax", Operator.F_INIT)) == 1
     # Both sides of the bridge keep their own timeline
@@ -65,6 +66,18 @@ def test_subtimelines_stay_apart() -> None:
     assert sorted(_ports(collapsed, component, Operator.O_I)) == [
         "out1__out2",
         "own_out",
-        "spare_out",  # disconnected
         "sub_out",
+    ]
+
+
+def test_model_ports() -> None:
+    """Model ports are merged like the ports of a component."""
+    model = _load(test_ymmsl_folder / "simple-dispatch.ymmsl")
+    collapsed = collapse_conduits(model)
+    assert [str(name) for name in collapsed.ports] == [
+        "input1__input2__input3__input4",
+        "output",
+    ]
+    assert _ports(collapsed, "first", Operator.F_INIT) == [
+        "input1__input2__input3__input4"
     ]

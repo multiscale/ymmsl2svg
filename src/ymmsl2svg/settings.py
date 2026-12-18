@@ -39,7 +39,7 @@ class Settings:
 
     collapse_conduits: bool = False
     """Draw one conduit per dependency between two components, instead of one per pair
-    of ports: parallel conduits are bundled before the layout (see collapse)."""
+    of ports: parallel conduits are bundled before the SVG is generated (see collapse)."""
 
 
 # Singleton object for global settings
