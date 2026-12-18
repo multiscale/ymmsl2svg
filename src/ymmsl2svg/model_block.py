@@ -3,7 +3,8 @@ import sys
 from functools import cmp_to_key
 
 import svg
-from ymmsl.v0_2 import Conduit, Identifier, Model, Operator, Port
+from ymmsl.v0_2 import Conduit, Identifier, Model, Operator, Port, Ports
+from ymmsl.v0_2.timeline_resolver import MUSCLE_SETTINGS_IN
 
 from ymmsl2svg.base import SvgBlock
 from ymmsl2svg.conduit_router import ConduitRouter
@@ -15,11 +16,27 @@ from ymmsl2svg.timeline_tree import build_timeline_tree
 logger = logging.getLogger(__name__)
 
 
+def add_muscle_settings_in(model: Model) -> None:
+    """Declare MUSCLE3's built-in F_INIT port muscle_settings_in, as the first port,
+    on each component that a conduit connects to it on: components have it without
+    declaring it."""
+    for conduit in model.conduits:
+        if (
+            conduit.receiving_component()
+            and conduit.receiving_port() == MUSCLE_SETTINGS_IN
+        ):
+            component = model.components[conduit.receiving_component()]
+            if MUSCLE_SETTINGS_IN not in component.ports:
+                port = Port(MUSCLE_SETTINGS_IN, Operator.F_INIT)
+                component.ports = Ports([port, *component.ports.values()])
+
+
 class ModelBlock(SvgBlock):
     """SVG Block that represents a single Model, including its ports"""
 
     def __init__(self, model: Model) -> None:
         super().__init__()
+        add_muscle_settings_in(model)
         self.model = model
 
         self._ports_per_operator = {

@@ -28,6 +28,8 @@ from ymmsl.v0_2 import (
 )
 from ymmsl.v0_2.timeline_resolver import TimelineChecker
 
+from ymmsl2svg.model_block import add_muscle_settings_in
+
 
 def collapse_conduits(model: Model) -> Model:
     """Return a copy of the model with one conduit per dependency (see module docs).
@@ -35,6 +37,7 @@ def collapse_conduits(model: Model) -> Model:
     The timelines of the result are checked when the SVG generation builds its
     timeline tree, so a collapse that breaks them fails there with yMMSL's error.
     """
+    add_muscle_settings_in(model)
     checker = check_timelines(model)
 
     # Groups of ports that are merged, by key: one per merged sending port (1.), and
