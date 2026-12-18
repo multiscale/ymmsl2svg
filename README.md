@@ -5,33 +5,48 @@ Visualize yMMSL workflow as Scalable Vector Graphics (SVG).
 This tool takes a yMMSL model (from a v0.2 yMMSL file) and generates an SVG image to
 represent it.
 
-## Features
-
-- Visualize the coupling diagram for yMMSL (sub)models
-- Call/release (a.k.a. macro-micro) coupling
-- Dispatch coupling
-- Interact coupling and time-scale bridges, i.e. conduits between components with
-  [matching timelines](https://ymmsl-python.readthedocs.io/en/stable/)
-- Components with multiple sub-timelines, including nested sub-timelines
-- Visualize component ports: F_INIT ports are drawn on the left side of a component as
-  an open diamond, O_F ports on the right side as a closed diamond, and O_I and S ports
-  on the bottom as respectively a closed and an open circle.
-- Visualize model ports: F_INIT ports on the left side of the model, O_F ports on the
-  right side. Model O_I and S ports are not (yet) supported.
-- Visualize "multi-cast" conduits, where one output port sends to multiple input ports.
-- Draw conduits with filters.
-
-Note that `ymmsl2svg` cannot visualize all valid yMMSL configurations, see
-[Roadmap](#roadmap) for a brief overview of missing functionality.
-
 ## Examples
 
 Click to open the image in a new tab and enable interactive features, such as tooltips
 with the port name when hovering over a port.
 
-[![Dispatch submodel with model ports](examples/simple-dispatch.svg)](https://raw.githubusercontent.com/multiscale/ymmsl2svg/refs/heads/main/examples/simple-dispatch.svg)
+**Dispatch coupling with model ports:** `first` runs before `second`. F_INIT ports
+(open diamonds) are on the left and O_F ports (closed diamonds) on the right. The
+model's own ports are on its edges: its F_INIT ports feed `first`, and its O_F port
+receives the output of `second`. See
+[dispatch coupling](https://muscle3.readthedocs.io/en/latest/coupling.html#dispatch-coupling)
+in the MUSCLE3 documentation.
 
-[![Complex call/release coupling](examples/macro-micro-dispatched.svg)](https://raw.githubusercontent.com/multiscale/ymmsl2svg/refs/heads/main/examples/macro-micro-dispatched.svg)
+[![Dispatch coupling with model ports](examples/simple-dispatch.svg)](https://raw.githubusercontent.com/multiscale/ymmsl2svg/refs/heads/main/examples/simple-dispatch.svg)
+
+**Call/release coupling:** `macro` sends from its O_I ports (closed circles) to
+`micro1` and `micro2`, which are dispatch coupled, and receives their results on its S
+ports (open circles). See
+[call/release coupling](https://muscle3.readthedocs.io/en/latest/coupling.html#call-release-coupling)
+in the MUSCLE3 documentation.
+
+[![Call/release coupling](examples/macro-micro-dispatched.svg)](https://raw.githubusercontent.com/multiscale/ymmsl2svg/refs/heads/main/examples/macro-micro-dispatched.svg)
+
+**Several and nested subtimelines:** `macro` calls `micro_a` and `meso_b` in two
+separate subtimelines, and `meso_b` has two subtimelines of its own. The conduits from
+`source` and to `sink` have filters: they are drawn like any other conduit, between
+the timelines that the filters connect. See
+[timelines](https://ymmsl-python.readthedocs.io/en/latest/describing_models.html#timelines)
+and
+[conduit filters](https://ymmsl-python.readthedocs.io/en/latest/describing_models.html#conduit-filters)
+in the yMMSL documentation.
+
+[![Several and nested subtimelines](examples/three-subtimelines-with-filters.svg)](https://raw.githubusercontent.com/multiscale/ymmsl2svg/refs/heads/main/examples/three-subtimelines-with-filters.svg)
+
+**Interact coupling:** `bridge` is interact coupled with `A` and with `B`. Components
+with matching timelines are placed next to each other, with the conduits between them
+below. See
+[interact coupling](https://muscle3.readthedocs.io/en/latest/coupling.html#interact-coupling)
+in the MUSCLE3 documentation and
+[matching timelines](https://ymmsl-python.readthedocs.io/en/latest/describing_models.html#matching-timelines)
+in the yMMSL documentation.
+
+[![Interact coupling](examples/timescale-bridge.svg)](https://raw.githubusercontent.com/multiscale/ymmsl2svg/refs/heads/main/examples/timescale-bridge.svg)
 
 ## Installation
 
@@ -44,13 +59,30 @@ pip install ymmsl2svg
 
 ## Usage
 
-```bash
-# Create 'workflow.svg' image from the root model in 'workflow.ymmsl'
-ymmsl2svg workflow.ymmsl -o workflow.svg
+### Command line
 
-# Show supported options and settings
-ymmsl2svg --help
+```bash
+# Create 'workflow.svg' from the root model in 'workflow.ymmsl'
+ymmsl2svg workflow.ymmsl -o workflow.svg
 ```
+
+If the file contains more than one root model (a model that isn't used as the
+implementation of a component), choose the one to draw with `-m/--model`, for both
+`ymmsl2svg` and `ymmsl2svg-live`:
+
+```bash
+ymmsl2svg workflow.ymmsl -o workflow.svg --model my_model
+```
+
+The drawing settings can be set on the command line, of both `ymmsl2svg` and
+`ymmsl2svg-live`. For example:
+
+```bash
+ymmsl2svg workflow.ymmsl -o workflow.svg --collapse-conduits --component-width 150
+```
+
+`ymmsl2svg --help` lists all options and settings, with what each one does and its
+default.
 
 ### Live viewer
 
@@ -73,30 +105,60 @@ is already in use, choose another number with `--port`, for example `--port 1234
 
 Run `ymmsl2svg-live --help` for all options.
 
-## Roadmap
+### Python API
 
-`ymmsl2svg` currently cannot visualize every valid yMMSL model yet, this section
-provides a brief overview of missing features that we would like to implement in the
-future: 
+You can also use `ymmsl2svg` directly from a Python script, see below example:
 
-- **Missing yMMSL features**
-  - Visualize a component whose timelines match those of more than two other
-    components. <sup>[1](#footnote1)</sup>
-  - Visualize O_I and S ports of models. <sup>[2](#footnote2)</sup>
-- **Command Line Interface**
-  - Allow selecting a specific model in the yMMSL configuration (currently only the
-    [_root_ model](https://ymmsl-python.readthedocs.io/en/stable/api.html#ymmsl.v0_2.Configuration.root_model)
-    is visualized).
-  - Allow changing settings / parameters from the Command Line interface.
-- **Additional features**
-  - Interactive highlight of connected conduits when hovering over components or ports.
-  - Add an option to draw parallel components under each other.
+```python
+from pathlib import Path
+from ymmsl2svg import settings, ymmsl2svg
 
-<a name="footnote1">1</a>: The SVG generation currently fails for models containing
-this.<br/>
-<a name="footnote2">2</a>: An SVG is generated for models containing this, but a warning
-is logged and the visualization is not complete.<br/>
+# Optional: change settings before drawing
+settings.collapse_conduits = True
 
+# The yMMSL file to draw
+ymmsl_file = Path("workflow.ymmsl")
+
+# Draw the root model of the yMMSL file
+svg = ymmsl2svg(ymmsl_file)
+
+# Convert the drawing to SVG text
+svg_string = str(svg)
+
+# Save the SVG text to a file
+Path("workflow.svg").write_text(svg_string)
+```
+
+`ymmsl2svg` also accepts the yMMSL text itself as a string, instead of a `Path`. If you
+have already loaded a yMMSL `Configuration`, use `configuration2svg` instead. Both
+take an optional `model` argument, like the `--model` option on the command line.
+
+The settings have the same names as the command line options, with underscores:
+`--component-width` becomes `settings.component_width`.
+
+## Not supported
+
+ymmsl2svg doesn't support all valid yMMSL configurations: some raise an exception
+and no SVG is generated, while for others the generated SVG is incomplete.
+
+An exception is raised for:
+
+- a component with matching timelines with more than two other components:
+  components with matching timelines are drawn side by side in a row, so each can have
+  at most two such partners;
+- an F_INIT conduit between two components in the same row of components with
+  matching timelines;
+- F_INIT conduits that form a cycle between groups of components with matching
+  timelines.
+
+The SVG is incomplete for:
+
+- O_I and S ports of the model: they are not drawn, and their conduits may be missing
+  or wrong (a warning is logged);
+- filters: conduits with filters are drawn as normal conduits.
+
+Furthermore, only a single yMMSL file can be drawn: combining several yMMSL files is
+not supported.
 
 ## Legal
 
