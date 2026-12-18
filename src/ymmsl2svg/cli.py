@@ -11,7 +11,7 @@ from typing import TextIO
 import click
 
 from ymmsl2svg import ymmsl2svg
-from ymmsl2svg.settings import Settings, settings
+from ymmsl2svg._settings import Settings, settings
 
 _path_type = click.Path(exists=True, path_type=Path)
 
