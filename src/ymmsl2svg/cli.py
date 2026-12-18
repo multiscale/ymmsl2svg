@@ -30,6 +30,11 @@ def _field_docstrings(cls: type) -> dict[str, str]:
     }
 
 
+def _apply_setting(_ctx: click.Context, param: click.Parameter, value: object) -> None:
+    """Click option callback to apply a setting from CLI arguments."""
+    setattr(settings, param.name, value)
+
+
 def settings_options(command: Callable) -> Callable:
     """Add an option for each setting to a click command, which sets it."""
     docstrings = _field_docstrings(Settings)
@@ -44,7 +49,7 @@ def settings_options(command: Callable) -> Callable:
             help=docstrings.get(field.name),
             show_default=True,
             expose_value=False,
-            callback=lambda ctx, param, value: setattr(settings, param.name, value),
+            callback=_apply_setting,
         )(command)
     return command
 
