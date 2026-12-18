@@ -66,13 +66,18 @@ class TimelineBlock(SvgBlock):
         return result
 
     def get_component_sort_keys(self) -> dict[Reference, tuple[int, ...]]:
-        """Recursively calculate the sort key of each component (for sorting ports)."""
+        """Recursively calculate the sort key of each component (for sorting ports).
+
+        The key of a component in a subtimeline is the key of its parent component,
+        then the index of the subtimeline, then its key within the subtimeline. So the
+        key of an ancestor is a prefix of the key of the component.
+        """
         result = {}
         for i, component in enumerate(self.components):
             result[component.component.name] = (i,)
-            for subtimeline in component.subtimelines:
+            for j, subtimeline in enumerate(component.subtimelines):
                 for compname, key in subtimeline.get_component_sort_keys().items():
-                    result[compname] = (i,) + key
+                    result[compname] = (i, j) + key
         return result
 
     def sort_output_ports(self, key: Callable) -> None:

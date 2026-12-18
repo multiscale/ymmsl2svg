@@ -11,6 +11,8 @@ step 7:
    sending port to a duct next to its receiving port (_port_ducts, _find_path).
    Below a component with subtimelines, a horizontal duct is only used by conduits to
    or from that component or a component below it (_allowed, see conduit_duct_grid).
+   If all model ports connect to the first or last component, their conduits go
+   straight across the vertical duct in between instead (_straight_model_ports).
    The result is a ConduitRoute: one Step per duct, which records where the conduit
    enters and leaves that duct (Attachment).
 4. Lanes: once all paths are known, each duct uses the attachments of the groups
@@ -141,6 +143,9 @@ class ConduitRouter:
         }
         """Group of the conduits of each connected F_INIT or O_F model port: the sender
         of its conduits (the port itself for an F_INIT port)."""
+        self._straight_model_ports = self._model_ports_at_edge_components()
+        """Whether the conduits of the model ports go straight across the first or last
+        vertical duct, instead of through the root top duct (see _model_port_ducts)."""
 
         # Find the route of each conduit through the ducts (steps 2-3), and register
         # where its group enters and leaves each duct. Lanes are assigned below, once
@@ -175,6 +180,8 @@ class ConduitRouter:
         """Lanes of the root top duct to pin the groups of the model ports to: the k-th
         F_INIT and the k-th O_F port of the model prefer lane k (see
         _model_port_ducts)."""
+        if self._straight_model_ports:
+            return {}  # The model ports don't use the root top duct
         model_block = self.model_block
         pinned: dict[ConduitGroup, int] = {}
         for ports in (model_block.f_init_ports, model_block.o_f_ports):
@@ -182,6 +189,33 @@ class ConduitRouter:
             for index, port in enumerate(connected):
                 pinned.setdefault(self._model_port_groups[port.name], index)
         return pinned
+
+    def _model_ports_at_edge_components(self) -> bool:
+        """Whether all conduits of the F_INIT and O_F model ports connect to the first
+        or last component of the root timeline: from an F_INIT model port to an F_INIT
+        port of the first component, or from an O_F port of the last component to an
+        O_F model port."""
+        model_block = self.model_block
+        components = model_block.timeline_block.components
+        for port in model_block.f_init_ports + model_block.o_f_ports:
+            f_init = port.operator is Operator.F_INIT
+            for conduit in model_block.conduits_per_port[port.name]:
+                partner = self._port(conduit, sending=not f_init)
+                if partner is None or partner.operator is not port.operator:
+                    return False
+                if partner.component is not components[0 if f_init else -1]:
+                    return False
+        return True
+
+    def _model_port_partner(self, name: Reference) -> PortBlock:
+        """The port of the first or last component that a model port is level with
+        (see _straight_model_ports): the top one, if it has more than one conduit."""
+        sending = self.model_block.model.ports[name].operator is not Operator.F_INIT
+        conduits = self.model_block.conduits_per_port[name]
+        return min(
+            (self._port(conduit, sending) for conduit in conduits),
+            key=lambda port: port.group.ports(port.operator).index(port),
+        )
 
     def _assignment_order(self, duct: Duct) -> tuple[int, bool, int]:
         """Sort key for the order of assigning lanes (see __init__): deepest first,
@@ -267,16 +301,27 @@ class ConduitRouter:
     ) -> list[tuple[Duct, Attachment]]:
         """Ducts that a conduit from or to a model port can start or end in.
 
-        Model ports are the left (F_INIT) or right (O_F) ends of the top lanes of the
-        root top duct: they are stacked in the top corners of the model, each at the
-        height of its lane (see _model_port_lanes), so their conduits enter the duct
-        straight.
+        If all model ports connect to the first or last component (see
+        _straight_model_ports), a model port is level with the port of that component
+        it connects to, on the other side of the first (F_INIT) or last (O_F) vertical
+        duct: its conduits go straight across that duct.
+
+        Otherwise, model ports are the left (F_INIT) or right (O_F) ends of the top
+        lanes of the root top duct: they are stacked in the top corners of the model,
+        each at the height of its lane (see _model_port_lanes), so their conduits
+        enter the duct straight.
         """
         name = conduit.sending_port() if sending else conduit.receiving_port()
         operator = self.model_block.model.ports[name].operator
         if operator not in (Operator.F_INIT, Operator.O_F):
             return []  # Model S and O_I ports are not supported
-        end = self.grid.root_ends[0 if operator is Operator.F_INIT else 1]
+        f_init = operator is Operator.F_INIT
+        if self._straight_model_ports:
+            partner = self._model_port_partner(name)
+            vertical_duct, attachment = self._side_port_ducts(partner)[0]
+            side: Side = "left" if f_init else "right"
+            return [(vertical_duct, Attachment(attachment.key, side))]
+        end = self.grid.root_ends[0 if f_init else 1]
         return [(self._root_top_duct, Attachment(end, None))]
 
     def _allowed(
@@ -379,9 +424,13 @@ class ConduitRouter:
 
     def model_port_position(self, name: Reference) -> tuple[float, float]:
         """Position where conduits connect to a connected F_INIT or O_F model port:
-        on the left or right edge of the model, at the height of its lane in the root
-        top duct."""
-        y = self._root_top_duct.lane_of(self._model_port_groups[name]).pos
+        on the left or right edge of the model, at the height of the component port it
+        is level with, or else of its lane in the root top duct (see
+        _model_port_ducts)."""
+        if self._straight_model_ports:
+            y = self._model_port_partner(name).y
+        else:
+            y = self._root_top_duct.lane_of(self._model_port_groups[name]).pos
         pm = settings.port_margin
         f_init = self.model_block.model.ports[name].operator is Operator.F_INIT
         return (pm if f_init else self.model_block.width - pm), y

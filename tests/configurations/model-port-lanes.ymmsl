@@ -1,0 +1,25 @@
+ymmsl_version: v0.2
+
+description: A model port connected to the second component, so the model ports use
+  the lanes of the top duct, and disconnected model ports on both sides
+models:
+  model_port_lanes:
+    ports:
+      f_init: multi deep unused_in
+      o_f: out unused_out
+    components:
+      first:
+        description: First
+        ports:
+          f_init: a b
+          o_f: x
+      second:
+        description: Second
+        ports:
+          f_init: c d
+          o_f: y
+    conduits:
+      multi: [first.a, first.b]
+      deep: second.c
+      first.x: second.d
+      second.y: out
