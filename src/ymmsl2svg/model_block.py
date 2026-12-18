@@ -184,16 +184,41 @@ class ModelBlock(SvgBlock):
         self.timeline_layer.calc_position(margin)
         self.timeline_block.calc_position(margin, margin)
 
-        # Disconnected model ports are stacked below the lanes of the top duct
-        disconnected = max(
-            sum(not self.conduits_per_port[port.name] for port in ports)
-            for ports in (self.f_init_ports, self.o_f_ports)
-        )
         self.width = self.timeline_block.width + 2 * margin
-        self.height = 2 * margin + max(
-            self.timeline_layer.total_height,
-            self.top_duct.height + disconnected * settings.lane_margin,
+        # Make room for the lowest model port
+        lowest_model_port = max(
+            (
+                *self._port_ypos(self.f_init_ports).values(),
+                *self._port_ypos(self.o_f_ports).values(),
+            ),
+            default=0,
         )
+        self.height = (
+            max(
+                margin + self.timeline_layer.total_height,
+                lowest_model_port + settings.lane_margin / 2,
+            )
+            + margin
+        )
+
+    def _port_ypos(self, ports: list[Port]) -> dict[Identifier, float]:
+        """Vertical position of each model port on one side of the model.
+
+        A connected port is placed where its conduits connect (see
+        ConduitRouter.model_port_position). The disconnected ports are stacked directly
+        below the lowest connected port on that side, or from the top if there is none.
+        """
+        ypos = {
+            port.name: self.router.model_port_position(port.name)[1]
+            for port in ports
+            if self.conduits_per_port[port.name]
+        }
+        y = max(ypos.values(), default=self.top_duct.y - settings.lane_margin / 2)
+        for port in ports:
+            if not self.conduits_per_port[port.name]:
+                y += settings.lane_margin
+                ypos[port.name] = y
+        return ypos
 
     def to_svg(self) -> svg.G:
         pm = settings.port_margin
@@ -209,19 +234,14 @@ class ModelBlock(SvgBlock):
             elements=[svg.Title(text=f"Model: {self.model.name}")],
         )
         group.elements.append(model_block)
-        # Draw the F_INIT and O_F ports: a connected port at the height of its lane in
-        # the top duct, the disconnected ports below the lanes
+        # Draw the F_INIT and O_F ports (see _port_ypos)
         for ports, useid, x in (
             (self.f_init_ports, "#port-f_init", pm - settings.port_size),
             (self.o_f_ports, "#port-o_f", self.width - pm + settings.port_size),
         ):
-            disconnected_y = self.top_duct.y + self.top_duct.height
+            ypos = self._port_ypos(ports)
             for port in ports:
-                if self.conduits_per_port[port.name]:
-                    _, y = self.router.model_port_position(port.name)
-                else:
-                    y = disconnected_y + settings.lane_margin / 2
-                    disconnected_y += settings.lane_margin
+                y = ypos[port.name]
                 title = svg.Title(text=str(port.name))
                 group.elements.append(svg.Use(href=useid, x=x, y=y, elements=[title]))
         group.elements.append(self.timeline_block.to_svg())
