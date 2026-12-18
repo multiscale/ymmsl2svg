@@ -98,7 +98,7 @@ class ComponentBlock(SvgBlock):
             portname = conduit.receiving_port()
         else:
             raise RuntimeError("Unreachable")
-        if portname == MUSCLE_SETTINGS_IN and portname not in self.ports:
+        if portname == MUSCLE_SETTINGS_IN:
             # MUSCLE3's built-in F_INIT port, which components have without declaring
             port = Port(MUSCLE_SETTINGS_IN, Operator.F_INIT)
             self.ports[portname] = self.f_init_group.add_port(port)
