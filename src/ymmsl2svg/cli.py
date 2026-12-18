@@ -35,6 +35,15 @@ def _apply_setting(_ctx: click.Context, param: click.Parameter, value: object) -
     setattr(settings, param.name, value)
 
 
+def model_option(command: Callable) -> Callable:
+    """Add the -m/--model option to a click command."""
+    return click.option(
+        "-m",
+        "--model",
+        help="Draw the specified model, which must be present in the yMMSL file.",
+    )(command)
+
+
 def settings_options(command: Callable) -> Callable:
     """Add an option for each setting to a click command, which sets it."""
     docstrings = _field_docstrings(Settings)
@@ -57,14 +66,18 @@ def settings_options(command: Callable) -> Callable:
 @click.command(no_args_is_help=True)
 @click.argument("ymmsl_files", nargs=-1, required=True, type=_path_type)
 @click.option("-o", "--output", type=click.File("w"), help="Output file name.")
+@model_option
 @settings_options
 @click.version_option()
-def main(ymmsl_files: list[Path], output: TextIO | None):
+def main(ymmsl_files: list[Path], output: TextIO | None, model: str | None):
     """Generate an SVG visualization for the provided yMMSL.
 
     By default the generated SVG is printed to the console output. Use the -o/--output
     option to specify an output file. The output file will be overwritten if it already
     exists!
+
+    Use the -m/--model option to choose the model to draw if there is more than one
+    root model.
 
     \b
     Arguments:
@@ -76,7 +89,7 @@ def main(ymmsl_files: list[Path], output: TextIO | None):
             "Stacking multiple yMMSL files is not yet implemented"
         )
 
-    svg = ymmsl2svg(ymmsl_files[0])
+    svg = ymmsl2svg(ymmsl_files[0], model)
 
     if output is None:
         output = sys.stdout
