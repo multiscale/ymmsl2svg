@@ -56,12 +56,7 @@ def collapse_conduits(model: Model) -> Model:
     new_ports: dict[Reference, Port] = {}
     for group in groups.values():
         component = group[0][0]
-        if component and group[0][1] == MUSCLE_SETTINGS_IN:
-            # MUSCLE3's built-in port is never merged (see _group_key)
-            port = Port(MUSCLE_SETTINGS_IN, Operator.F_INIT)
-        else:
-            names = [name for _, name in group]
-            port = _merged_port(_ports_of(model, component), names)
+        port = _merged_port(_ports_of(model, component), [name for _, name in group])
         new_ports[component + port.name] = port
         merged |= {component + name: component + port.name for _, name in group}
 
@@ -88,19 +83,17 @@ def _ports_of(model: Model, component: Reference) -> Ports:
 def _group_key(
     model: Model, checker: TimelineChecker, component: Reference, port: Identifier
 ) -> tuple:
-    """Ports with the same key are merged: same component, operator and timeline.
-
-    MUSCLE3's built-in muscle_settings_in port gets a key of its own: components have
-    it without declaring it, so it is never merged.
-    """
+    """Ports with the same key are merged: same component, operator and timeline."""
     if component and port == MUSCLE_SETTINGS_IN:
-        return (component, port)
+        return (component, port)  # MUSCLE3's built-in port, never merged
     operator = _ports_of(model, component)[port].operator
     return (component, operator, checker.timeline_for_port(component + port, True))
 
 
 def _merged_port(ports: Ports, names: list[Identifier]) -> Port:
     """The port replacing the ports `names` out of `ports` (of one component)."""
+    if names[0] not in ports:  # MUSCLE3's built-in port, undeclared (see _group_key)
+        return Port(names[0], Operator.F_INIT)
     original = ports[names[0]]
     # Named in the order that the component declares its ports
     name = Identifier("__".join(str(port) for port in ports if port in names))
