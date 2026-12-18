@@ -21,14 +21,13 @@ from ymmsl.v0_2 import (
     Conduit,
     Identifier,
     Model,
+    Operator,
     Port,
     Ports,
     Reference,
     check_timelines,
 )
-from ymmsl.v0_2.timeline_resolver import TimelineChecker
-
-from ymmsl2svg.model_block import add_muscle_settings_in
+from ymmsl.v0_2.timeline_resolver import MUSCLE_SETTINGS_IN, TimelineChecker
 
 
 def collapse_conduits(model: Model) -> Model:
@@ -37,7 +36,6 @@ def collapse_conduits(model: Model) -> Model:
     The timelines of the result are checked when the SVG generation builds its
     timeline tree, so a collapse that breaks them fails there with yMMSL's error.
     """
-    add_muscle_settings_in(model)
     checker = check_timelines(model)
 
     # Groups of ports that are merged, by key: one per merged sending port (1.), and
@@ -58,7 +56,12 @@ def collapse_conduits(model: Model) -> Model:
     new_ports: dict[Reference, Port] = {}
     for group in groups.values():
         component = group[0][0]
-        port = _merged_port(_ports_of(model, component), [name for _, name in group])
+        if component and group[0][1] == MUSCLE_SETTINGS_IN:
+            # MUSCLE3's built-in port is never merged (see _group_key)
+            port = Port(MUSCLE_SETTINGS_IN, Operator.F_INIT)
+        else:
+            names = [name for _, name in group]
+            port = _merged_port(_ports_of(model, component), names)
         new_ports[component + port.name] = port
         merged |= {component + name: component + port.name for _, name in group}
 
@@ -85,7 +88,13 @@ def _ports_of(model: Model, component: Reference) -> Ports:
 def _group_key(
     model: Model, checker: TimelineChecker, component: Reference, port: Identifier
 ) -> tuple:
-    """Ports with the same key are merged: same component, operator and timeline."""
+    """Ports with the same key are merged: same component, operator and timeline.
+
+    MUSCLE3's built-in muscle_settings_in port gets a key of its own: components have
+    it without declaring it, so it is never merged.
+    """
+    if component and port == MUSCLE_SETTINGS_IN:
+        return (component, port)
     operator = _ports_of(model, component)[port].operator
     return (component, operator, checker.timeline_for_port(component + port, True))
 

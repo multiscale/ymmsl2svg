@@ -10,7 +10,7 @@ from ymmsl.v0_2 import (
     Timeline,
     check_timelines,
 )
-from ymmsl.v0_2.timeline_resolver import TimelineChecker
+from ymmsl.v0_2.timeline_resolver import MUSCLE_SETTINGS_IN, TimelineChecker
 
 
 def build_timeline_tree(model: Model) -> "TimelineTree":
@@ -230,7 +230,12 @@ class TimelineTree:
             if not conduit.sending_component() or not conduit.receiving_component():
                 continue  # Ignore model ports
             receiver = model.components[conduit.receiving_component()]
-            if receiver.ports[conduit.receiving_port()].operator is not Operator.F_INIT:
+            port = conduit.receiving_port()
+            # MUSCLE3's built-in muscle_settings_in port is an undeclared F_INIT port
+            if (
+                port != MUSCLE_SETTINGS_IN
+                and receiver.ports[port].operator is not Operator.F_INIT
+            ):
                 continue
             sender = model.components[conduit.sending_component()]
 

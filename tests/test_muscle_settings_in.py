@@ -44,3 +44,13 @@ def test_drawn_first(collapsed: bool, resequence: bool, monkeypatch) -> None:
     assert f_init_ports("analysis") == ["muscle_settings_in", "result_in"]
     assert f_init_ports("monitor") == ["muscle_settings_in"]
     assert f_init_ports("init_source") == []
+
+
+def test_model_unchanged() -> None:
+    """The port is only drawn: it is not added to the ports of the model."""
+    configuration = ymmsl.load_as(Configuration, MUSCLE_SETTINGS_IN)
+    resolve(Reference([]), configuration)
+    model = configuration.root_model()
+    ModelBlock(model)
+    for component in model.components.values():
+        assert "muscle_settings_in" not in component.ports
