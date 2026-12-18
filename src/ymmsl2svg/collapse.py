@@ -47,18 +47,19 @@ def collapse_conduits(model: Model) -> Model:
     new_ports: dict[Reference, Port] = {}
     conduit_groups = []
 
-    def _conduit_key(port_ref: Reference) -> _Key:
+    def _port_key(port_ref: Reference) -> _Key:
+        """Key for a sender/receiver port: (component, operator, timeline)."""
         component, name = port_ref[:-1], cast(Identifier, port_ref[-1])
         port = (model if not component else model.components[component]).ports[name]
         return (component, port.operator.name, port.timeline)
 
     def conduit_sender_key(conduit: Conduit) -> _Key:
         """Key to group conduits per (component, operator, timeline) of the sender."""
-        return _conduit_key(conduit.sender)
+        return _port_key(conduit.sender)
 
     def conduit_receiver_key(conduit: Conduit) -> _Key:
         """Key to group conduits per (component, operator, timeline) of the receiver."""
-        return _conduit_key(conduit.receiver)
+        return _port_key(conduit.receiver)
 
     def merge_ports(key: _Key, ports: list[Reference]) -> None:
         """Create a new port for these original ports and register in merged."""
