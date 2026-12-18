@@ -4,6 +4,8 @@ import svg
 import ymmsl
 from ymmsl.v0_2 import Configuration, Reference, resolve
 
+from ymmsl2svg.collapse import collapse_conduits
+from ymmsl2svg._settings import settings
 from ymmsl2svg.svg_builder import SVGBuilder
 
 
@@ -36,5 +38,7 @@ def configuration2svg(configuration: Configuration) -> svg.SVG:
 
     # Assume a single root model for now:
     model = configuration.root_model()
+    if settings.collapse_conduits:
+        model = collapse_conduits(model)
     builder = SVGBuilder(model)
     return builder.build_svg()

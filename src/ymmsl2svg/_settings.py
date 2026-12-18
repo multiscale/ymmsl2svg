@@ -37,6 +37,10 @@ class Settings:
     conduit_width: float = 2
     """Line width of the conduits."""
 
+    collapse_conduits: bool = False
+    """Draw one conduit per dependency between two components, instead of one per pair
+    of ports: parallel conduits are bundled before the SVG is generated (see collapse)."""
+
 
 # Singleton object for global settings
 settings = Settings()
