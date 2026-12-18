@@ -9,8 +9,10 @@ from pathlib import Path
 from typing import TextIO
 
 import click
+import ymmsl
+from ymmsl.v0_2 import Configuration
 
-from ymmsl2svg import ymmsl2svg
+from ymmsl2svg import configuration2svg
 from ymmsl2svg.settings import Settings, settings
 
 _path_type = click.Path(exists=True, path_type=Path)
@@ -35,6 +37,15 @@ def _apply_setting(_ctx: click.Context, param: click.Parameter, value: object) -
     setattr(settings, param.name, value)
 
 
+def model_option(command: Callable) -> Callable:
+    """Add the -m/--model option to a click command."""
+    return click.option(
+        "-m",
+        "--model",
+        help="Draw the specified model, which must be present in the yMMSL files.",
+    )(command)
+
+
 def settings_options(command: Callable) -> Callable:
     """Add an option for each setting to a click command, which sets it."""
     docstrings = _field_docstrings(Settings)
@@ -57,26 +68,29 @@ def settings_options(command: Callable) -> Callable:
 @click.command(no_args_is_help=True)
 @click.argument("ymmsl_files", nargs=-1, required=True, type=_path_type)
 @click.option("-o", "--output", type=click.File("w"), help="Output file name.")
+@model_option
 @settings_options
 @click.version_option()
-def main(ymmsl_files: list[Path], output: TextIO | None):
+def main(ymmsl_files: list[Path], output: TextIO | None, model: str | None):
     """Generate an SVG visualization for the provided yMMSL.
 
     By default the generated SVG is printed to the console output. Use the -o/--output
     option to specify an output file. The output file will be overwritten if it already
     exists!
 
+    The yMMSL files are combined in the given order. Use the -m/--model option to
+    choose the model to draw if there is more than one root model.
+
     \b
     Arguments:
-      YMMSL_FILES:  The yMMSL file containing the model you want to visualize.
+      YMMSL_FILES:  The yMMSL files containing the model you want to visualize.
     """
     logging.basicConfig(format="%(asctime)s %(name)s %(levelname)s: %(message)s")
-    if len(ymmsl_files) > 1:
-        raise NotImplementedError(
-            "Stacking multiple yMMSL files is not yet implemented"
-        )
+    configuration = ymmsl.load_as(Configuration, ymmsl_files[0])
+    for ymmsl_file in ymmsl_files[1:]:
+        configuration.update(ymmsl.load_as(Configuration, ymmsl_file))
 
-    svg = ymmsl2svg(ymmsl_files[0])
+    svg = configuration2svg(configuration, model)
 
     if output is None:
         output = sys.stdout
