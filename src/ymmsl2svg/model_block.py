@@ -128,6 +128,12 @@ class ModelBlock(SvgBlock):
             return 0 if not conduits2 else -1
         if not conduits2:
             return 1
+        # Conduits to an ancestor (an S port of it) leave the subtimeline upwards and
+        # stop before any other conduit that goes up, so they go above all others
+        tree, model = self.timeline_tree, self.model
+        to_ancestor1 = any(tree.goes_to_ancestor(c, model) for c in conduits1)
+        if to_ancestor1 != any(tree.goes_to_ancestor(c, model) for c in conduits2):
+            return 1 if to_ancestor1 else -1
         # Check connected conduits
         component1_keys = self._sorted_component_keys(conduits1)
         component2_keys = self._sorted_component_keys(conduits2)
@@ -155,7 +161,7 @@ class ModelBlock(SvgBlock):
             port2 = conduits2[0].sending_port()
             return comp.cmp_ports(port1, port2)
         destination = self.component_sort_keys[conduits1[0].receiving_component()]
-        parent = destination[:-1]
+        parent = destination[:-2]  # Drop the indices of the component and subtimeline
         # Conduits coming from our parent component are always first
         if component1 == parent:
             return -1
