@@ -97,6 +97,20 @@ class TimelineTree:
         length = len(sender) - sum(f.is_reducer() for f in conduit.filters)
         return sender[:length] != receiver[:length]
 
+    def goes_to_ancestor(self, conduit: Conduit, model: Model) -> bool:
+        """Whether a conduit goes from a component to one of its ancestors (to an S
+        port of it), leaving the sender's subtimeline upwards.
+
+        Must be called on the root timeline.
+        """
+        if not conduit.sending_component() or not conduit.receiving_component():
+            return False  # Model ports
+        sender = model.components[conduit.sending_component()]
+        receiver = model.components[conduit.receiving_component()]
+        assert receiver.timeline is not None
+        node = self[receiver.timeline.parent]
+        return sender is not receiver and node._ancestor_of(sender) is receiver
+
     def calculate_component_order(self, model: Model) -> None:
         """Determine order of components in this timeline."""
         # Group all components with matching timelines

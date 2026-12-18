@@ -120,20 +120,6 @@ class ModelBlock(SvgBlock):
             for conduit in conduits
         )
 
-    def _to_ancestor(self, conduits: list[Conduit]) -> bool:
-        """Whether any of the conduits goes to an ancestor of its sending component."""
-        for conduit in conduits:
-            sender = self.component_sort_keys.get(conduit.sending_component())
-            receiver = self.component_sort_keys.get(conduit.receiving_component())
-            if (
-                sender is not None
-                and receiver is not None
-                and len(receiver) < len(sender)
-                and sender[: len(receiver)] == receiver
-            ):
-                return True
-        return False
-
     def _output_cmp(self, conduits1: list[Conduit], conduits2: list[Conduit]) -> int:
         """Comparison function for sorting O_I and O_F ports."""
         # NOTE: O_I is sorted left->right, O_F bottom->top
@@ -144,8 +130,9 @@ class ModelBlock(SvgBlock):
             return 1
         # Conduits to an ancestor (an S port of it) leave the subtimeline upwards and
         # stop before any other conduit that goes up, so they go above all others
-        to_ancestor1 = self._to_ancestor(conduits1)
-        if to_ancestor1 != self._to_ancestor(conduits2):
+        tree, model = self.timeline_tree, self.model
+        to_ancestor1 = any(tree.goes_to_ancestor(c, model) for c in conduits1)
+        if to_ancestor1 != any(tree.goes_to_ancestor(c, model) for c in conduits2):
             return 1 if to_ancestor1 else -1
         # Check connected conduits
         component1_keys = self._sorted_component_keys(conduits1)
