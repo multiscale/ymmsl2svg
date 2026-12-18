@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 
 import svg
 from ymmsl.v0_2 import Conduit, Identifier, Operator, Port, Reference
+from ymmsl.v0_2.timeline_resolver import MUSCLE_SETTINGS_IN
 
 from ymmsl2svg.base import SvgBlock
 from ymmsl2svg.settings import settings
@@ -117,9 +118,12 @@ class VerticalPortGroup(SvgBlock):
             self._ports.sort(key=lambda port: key(port.conduits), reverse=True)
 
     def sort_input_ports(self, key: Callable) -> None:
-        """Sort F_INIT ports by key(conduits of the port), from top to bottom."""
+        """Sort F_INIT ports by key(conduits of the port), from top to bottom, with
+        MUSCLE3's muscle_settings_in port first."""
         if self.operator is Operator.F_INIT:
-            self._ports.sort(key=lambda port: key(port.conduits))
+            self._ports.sort(
+                key=lambda port: (port.name != MUSCLE_SETTINGS_IN, key(port.conduits))
+            )
 
     @property
     def minimum_height(self) -> float:
