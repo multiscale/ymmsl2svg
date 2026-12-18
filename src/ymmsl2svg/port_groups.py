@@ -94,7 +94,7 @@ class VerticalPortGroup(SvgBlock):
 
     def add_port(self, port: Port) -> PortBlock:
         """Add a port to this group and return its PortBlock. MUSCLE3's
-        muscle_settings_in port goes first."""
+        muscle_settings_in port goes first, also when ports aren't resequenced."""
         assert port.operator is self.operator
         port_block = PortBlock(self, port)
         if port.name == MUSCLE_SETTINGS_IN:
