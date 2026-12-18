@@ -210,14 +210,11 @@ class ConduitRouter:
     def _model_port_partner(self, name: Reference) -> PortBlock:
         """The port of the first or last component that a model port is level with
         (see _straight_model_ports): the top one, if it has more than one conduit."""
-        f_init = self.model_block.model.ports[name].operator is Operator.F_INIT
-        partners = []
-        for conduit in self.model_block.conduits_per_port[name]:
-            partner = self._port(conduit, sending=not f_init)
-            assert partner is not None
-            partners.append(partner)
+        sending = self.model_block.model.ports[name].operator is not Operator.F_INIT
+        conduits = self.model_block.conduits_per_port[name]
         return min(
-            partners, key=lambda port: port.group.ports(port.operator).index(port)
+            (self._port(conduit, sending) for conduit in conduits),
+            key=lambda port: port.group.ports(port.operator).index(port),
         )
 
     def _assignment_order(self, duct: Duct) -> tuple[int, bool, int]:

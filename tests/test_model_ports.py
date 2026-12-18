@@ -76,6 +76,6 @@ def test_disconnected_port_below_own_side() -> None:
     """The disconnected O_F port goes directly below the one connected O_F port, not
     below the lowest port on the other side."""
     block = load_block(MODEL_PORT_LANES)
-    heights = block._port_heights(block.o_f_ports)
-    out, unused_out = heights[Reference("out")], heights[Reference("unused_out")]
+    ypos = block._port_ypos(block.o_f_ports)
+    out, unused_out = ypos[Reference("out")], ypos[Reference("unused_out")]
     assert unused_out == out + settings.lane_margin
