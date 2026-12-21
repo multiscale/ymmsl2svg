@@ -29,6 +29,7 @@ from ymmsl.v0_2 import (
     Timeline,
     check_timelines,
 )
+from ymmsl.v0_2.timeline_resolver import MUSCLE_SETTINGS_IN
 
 _Key = tuple[Reference, str, Timeline]
 
@@ -50,6 +51,8 @@ def collapse_conduits(model: Model) -> Model:
     def _port_key(port_ref: Reference) -> _Key:
         """Key for a sender/receiver port: (component, operator, timeline)."""
         component, name = port_ref[:-1], cast(Identifier, port_ref[-1])
+        if component and name == MUSCLE_SETTINGS_IN:
+            return (component, MUSCLE_SETTINGS_IN, Timeline(""))  # Built-in, never merged
         port = (model if not component else model.components[component]).ports[name]
         return (component, port.operator.name, port.timeline)
 
@@ -64,6 +67,9 @@ def collapse_conduits(model: Model) -> Model:
     def merge_ports(key: _Key, ports: list[Reference]) -> None:
         """Create a new port for these original ports and register in merged."""
         component, operator, timeline = key
+        if operator == MUSCLE_SETTINGS_IN:  # MUSCLE3's built-in port: stays undeclared
+            merged.update({port: port for port in ports})
+            return
         port_names = [str(port[-1]) for port in ports]
         new_port = Port(Identifier("__".join(port_names)), Operator[operator], timeline)
         new_ports[component + new_port.name] = new_port
