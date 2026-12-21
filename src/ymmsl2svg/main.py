@@ -42,7 +42,10 @@ def configuration2svg(
     resolve(Reference([]), configuration)
     configuration.check_consistent(check_runnable=False)
 
-    root_model = configuration.root_model(Reference(model) if model else None)
+    if model and Reference(model) in configuration.models:
+        root_model = configuration.models[Reference(model)]
+    else:
+        root_model = configuration.root_model(Reference(model) if model else None)
     if settings.collapse_conduits:
         root_model = collapse_conduits(root_model)
     builder = SVGBuilder(root_model)

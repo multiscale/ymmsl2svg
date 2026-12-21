@@ -51,3 +51,50 @@ def test_model_option(tmp_path) -> None:
 
     result = CliRunner().invoke(cli.main, [str(models_file), "-m", "model_c"])
     assert '"model_c" could not be found' in str(result.exception)
+
+
+# From docs/source/examples/nested_rdmc.ymmsl in MUSCLE3
+nested_model = """
+ymmsl_version: v0.2
+
+models:
+  reaction_diffusion:
+    ports:
+      f_init: settings_in
+      o_f: final_state_out
+    components:
+      macro:
+        ports:
+          o_i: state_out
+          s: state_in
+          o_f: final_state_out
+        description: The macro model implements the diffusion process.
+      micro:
+        ports:
+          f_init: initial_state
+          o_f: final_state
+        description: The micro model implements the reaction process.
+    conduits:
+      settings_in: macro.muscle_settings_in
+      macro.final_state_out: final_state_out
+      macro.state_out: micro.initial_state
+      micro.final_state: macro.state_in
+  rduq:
+    components:
+      uncertain_model:
+        ports:
+          f_init: settings_in
+          o_f: final_state_out
+        description: A model with uncertain parameters to apply UQ to.
+        implementation: reaction_diffusion
+"""
+
+
+def test_model_option_nested(tmp_path) -> None:
+    models_file = tmp_path / "models.ymmsl"
+    models_file.write_text(nested_model)
+
+    args = [str(models_file), "--model", "reaction_diffusion"]
+    result = CliRunner().invoke(cli.main, args)
+    assert result.exit_code == 0, result.output
+    assert "component-macro" in result.output
