@@ -169,11 +169,6 @@ An exception is raised for:
 
 The SVG is incomplete for:
 
-- a component with matching timelines with more than two other components, and
-  matching timelines that form a cycle: components with matching timelines are drawn
-  side by side in a row, so each can have at most two such partners next to it. The
-  other components with matching timelines are placed elsewhere in the row, and the
-  conduits to them run below the components in between;
 - O_I and S ports of the model: they are not drawn, and their conduits may be missing
   or wrong (a warning is logged);
 - filters: conduits with filters are drawn as normal conduits.

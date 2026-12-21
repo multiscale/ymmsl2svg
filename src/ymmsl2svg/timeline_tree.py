@@ -152,19 +152,21 @@ class TimelineTree:
         B. All three components are part of a single group.
 
         The matching timelines are taken in the order of the model's matching_timelines,
-        joining the component of the first timeline of each set to the components of the
-        others, into a chain. A join is skipped if it would close a cycle, or give a
-        component more than 2 neighbours: those components are not placed next to each
-        other.
+        joining the first component of each set (of the head if it has one, else of the
+        first match) to the other components, into a chain. A join is skipped if it
+        would close a cycle, or give a component more than 2 neighbours: those
+        components are not placed next to each other.
         """
         # Step 1: join the components with matching timelines into chains
         chain_of: dict[Component, list[Component]] = {}
         for matching in model.matching_timelines or []:
-            head = self._component_of(matching.head)
-            if head is None:
-                continue  # Not below our timeline
-            components = {self._component_of(tl) for tl in matching.matches}
-            for other in sorted(components - {head, None}, key=self.components.index):
+            timelines = [matching.head, *matching.matches]
+            components = [self._component_of(tl) for tl in timelines]
+            components = list(dict.fromkeys(c for c in components if c is not None))
+            if len(components) < 2:
+                continue  # Nothing to join below our timeline
+            head, *others = components
+            for other in sorted(others, key=self.components.index):
                 chain1 = chain_of.get(head, [head])
                 chain2 = chain_of.get(other, [other])
                 ends = {chain1[0], chain1[-1], chain2[0], chain2[-1]}
@@ -182,12 +184,12 @@ class TimelineTree:
                 chain_of.update(dict.fromkeys(chain, chain))
 
         # Step 2: a group per chain and per other component, in the order of the yMMSL
-        # file. A chain starts at its end that comes first.
+        # file. A chain is placed at its component that comes first.
         component_groups = []
         for component in self.components:
             chain = chain_of.get(component, [component])
-            if component not in (chain[0], chain[-1]) or chain in component_groups:
-                continue  # Middle of a chain, or a chain that is added already
+            if chain in component_groups:
+                continue  # A chain that is added already
             if component is not chain[0]:
                 chain.reverse()
             component_groups.append(chain)

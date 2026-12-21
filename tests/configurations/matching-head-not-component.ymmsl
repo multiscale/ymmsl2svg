@@ -1,0 +1,26 @@
+ymmsl_version: v0.2
+description: >-
+  Matching timelines whose head, main, is not the timeline of a component: left and
+  right are placed next to each other, also with middle listed between them.
+models:
+  interact:
+    components:
+      left:
+        description: Interact coupled to right
+        ports:
+          o_i: out
+          s: in
+      middle:
+        description: Not coupled to left or right
+        ports:
+          o_f: final
+      right:
+        description: Interact coupled to left
+        ports:
+          o_i: out
+          s: in
+    matching_timelines:
+      main: [left, right]
+    conduits:
+      left.out: right.in
+      right.out: left.in

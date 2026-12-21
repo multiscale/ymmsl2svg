@@ -20,6 +20,7 @@ INTERACT_COUPLING = test_ymmsl_folder / "interact-coupling.ymmsl"
 INTERACT_NESTED = test_ymmsl_folder / "interact-nested.ymmsl"
 BRIDGE = test_ymmsl_folder / "timescale-bridge.ymmsl"
 NESTED_BRIDGE = test_ymmsl_folder / "timescale-bridge-nested.ymmsl"
+HEAD_NOT_COMPONENT = test_ymmsl_folder / "matching-head-not-component.ymmsl"
 
 
 def load_model(source: str | Path):
@@ -209,8 +210,9 @@ def component_order(source: Path, permutation: tuple) -> dict[str, list[str]]:
         (BRIDGE, "", ["A", "bridge", "B"]),
         (NESTED_BRIDGE, "macro", ["micro_a", "bridge", "micro_b"]),
         (INTERACT_NESTED, "", ["other", "macro1", "macro2"]),
+        (HEAD_NOT_COMPONENT, "", ["left", "right"]),
     ],
-    ids=["bridge", "nested-bridge", "nested"],
+    ids=["bridge", "nested-bridge", "nested", "head-not-component"],
 )
 def test_matching_components_are_neighbours(
     source: Path, timeline: str, chain: list[str]
