@@ -41,10 +41,11 @@ def gen_index() -> str:
         "<div class='flex-grid'>"
     ]
     for srcpath in configuration_files:
-        output = outfile(srcpath).name
-        html.append(f"<div><h2>{output}</h2>")
-        html.append(f"<a href='{output}'><image src='{output}'/></a>")
-        html.append("</div>")
+        for collapsed in (False, True):
+            output = outfile(srcpath, collapsed).name
+            html.append(f"<div><h2>{output}</h2>")
+            html.append(f"<a href='{output}'><image src='{output}'/></a>")
+            html.append("</div>")
     html.append("</div></body></html>")
     return "".join(html)
 
@@ -53,14 +54,17 @@ def _fname(path: Path) -> str:
     return path.name
 
 
-def outfile(srcpath: Path) -> Path:
-    return svg_output_folder / srcpath.with_suffix(".svg").name
+def outfile(srcpath: Path, collapsed: bool = False) -> Path:
+    suffix = "-collapsed" if collapsed else ""
+    return svg_output_folder / f"{srcpath.stem}{suffix}.svg"
 
 
+@pytest.mark.parametrize("collapsed", [False, True], ids=["", "collapsed"])
 @pytest.mark.parametrize("path", configuration_files, ids=_fname)
-def test_ymmsl2svg(path: Path) -> None:
+def test_ymmsl2svg(path: Path, collapsed: bool, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "collapse_conduits", collapsed)
     svg = ymmsl2svg(path)
-    outfile(path).write_text(str(svg))
+    outfile(path, collapsed).write_text(str(svg))
 
 
 @pytest.mark.parametrize("path", configuration_files, ids=_fname)

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import svg
 from ymmsl.v0_2 import Component, Conduit, Identifier, Operator, Port
+from ymmsl.v0_2.timeline_resolver import MUSCLE_SETTINGS_IN
 
 from ymmsl2svg.base import SvgBlock
 from ymmsl2svg.conduit_ducts import VerticalDuct
@@ -97,6 +98,10 @@ class ComponentBlock(SvgBlock):
             portname = conduit.receiving_port()
         else:
             raise RuntimeError("Unreachable")
+        if portname == MUSCLE_SETTINGS_IN:
+            # MUSCLE3's built-in F_INIT port, which components have without declaring
+            port = Port(MUSCLE_SETTINGS_IN, Operator.F_INIT)
+            self.ports[portname] = self.f_init_group.add_port(port)
         self.ports[portname].add_conduit(conduit)
 
     def cmp_ports(self, port1: Identifier, port2: Identifier) -> int:

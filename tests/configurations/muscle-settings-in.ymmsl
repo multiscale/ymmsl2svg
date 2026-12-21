@@ -1,0 +1,37 @@
+ymmsl_version: v0.2
+
+description: |
+  Conduits to MUSCLE3's built-in muscle_settings_in port, which the components do not
+  declare under ports. It is drawn as their first F_INIT port.
+
+models:
+  muscle_settings_in:
+    components:
+      init_source:
+        description: Produces the initial state.
+        ports:
+          o_f: state_out
+      settings_source:
+        description: Produces settings for the other components.
+        ports:
+          o_f: settings_out
+      simulation:
+        description: Receives settings next to its declared F_INIT port.
+        ports:
+          f_init: state_in
+          o_f: result_out
+      analysis:
+        description: Receives the result and settings.
+        ports:
+          f_init: result_in
+      monitor:
+        description: Declares no F_INIT ports, it only receives settings.
+        ports:
+          o_f: log_out
+    conduits:
+      init_source.state_out: simulation.state_in
+      settings_source.settings_out:
+      - simulation.muscle_settings_in
+      - analysis.muscle_settings_in
+      - monitor.muscle_settings_in
+      simulation.result_out: analysis.result_in
