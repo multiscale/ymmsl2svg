@@ -18,4 +18,3 @@ def test_dispatch3_order():
         root = build_timeline_tree(model)
         expected = ["first", "second", "third"]
         assert [comp.name for comp in root.components] == expected
-
