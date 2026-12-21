@@ -333,7 +333,13 @@ class ConduitRouter:
         from or to that component or a component below it, other conduits go over the
         component. The rest of the duct is open to all conduits (see
         DuctGrid.regions).
+
+        Conduits that connect matching timelines may use all regions: not all components
+        with matching timelines can be placed next to each other (see
+        TimelineTree._group_components).
         """
+        if self.model_block.timeline_tree.connects_matching_timelines(conduit):
+            return True
         return all(
             conduit.sending_component() in below
             or conduit.receiving_component() in below

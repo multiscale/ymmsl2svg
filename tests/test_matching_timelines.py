@@ -20,6 +20,7 @@ INTERACT_COUPLING = test_ymmsl_folder / "interact-coupling.ymmsl"
 INTERACT_NESTED = test_ymmsl_folder / "interact-nested.ymmsl"
 BRIDGE = test_ymmsl_folder / "timescale-bridge.ymmsl"
 NESTED_BRIDGE = test_ymmsl_folder / "timescale-bridge-nested.ymmsl"
+HEAD_NOT_COMPONENT = test_ymmsl_folder / "matching-head-not-component.ymmsl"
 
 
 def load_model(source: str | Path):
@@ -209,8 +210,9 @@ def component_order(source: Path, permutation: tuple) -> dict[str, list[str]]:
         (BRIDGE, "", ["A", "bridge", "B"]),
         (NESTED_BRIDGE, "macro", ["micro_a", "bridge", "micro_b"]),
         (INTERACT_NESTED, "", ["other", "macro1", "macro2"]),
+        (HEAD_NOT_COMPONENT, "", ["left", "right"]),
     ],
-    ids=["bridge", "nested-bridge", "nested"],
+    ids=["bridge", "nested-bridge", "nested", "head-not-component"],
 )
 def test_matching_components_are_neighbours(
     source: Path, timeline: str, chain: list[str]
@@ -223,56 +225,3 @@ def test_matching_components_are_neighbours(
         order = component_order(source, permutation)[timeline]
         start = min(order.index(name) for name in chain)
         assert order[start : start + len(chain)] in (chain, chain[::-1])
-
-
-TOO_MANY_MATCHES = """
-ymmsl_version: v0.2
-description: a timeline bridge between three components
-models:
-  three_bridge:
-    components:
-      A:
-        description: A
-        ports:
-          o_i: output
-          s: input
-      B:
-        description: B
-        ports:
-          o_i: output
-          s: input
-      C:
-        description: C
-        ports:
-          o_i: output
-          s: input
-      bridge:
-        description: timescale bridge
-        ports:
-          timeline A:
-            o_i: a_out
-            s: a_in
-          timeline B:
-            o_i: b_out
-            s: b_in
-          timeline C:
-            o_i: c_out
-            s: c_in
-    matching_timelines:
-      A: bridge.A
-      B: bridge.B
-      C: bridge.C
-    conduits:
-      A.output: bridge.a_in
-      bridge.a_out: A.input
-      B.output: bridge.b_in
-      bridge.b_out: B.input
-      C.output: bridge.c_in
-      bridge.c_out: C.input
-"""
-
-
-def test_too_many_matching_timelines() -> None:
-    """A component can be next to at most 2 others."""
-    with pytest.raises(RuntimeError, match="no more than 2"):
-        build_timeline_tree(load_model(TOO_MANY_MATCHES))

@@ -150,58 +150,49 @@ class TimelineTree:
         For example, a timeline bridge connecting two components A and B has the
         subtimelines ":bridge.A", matching ":A" of A, and ":bridge.B", matching ":B" of
         B. All three components are part of a single group.
+
+        The matching timelines are taken in the order of the model's matching_timelines,
+        joining the first component of each set (of the head if it has one, else of the
+        first match) to the other components, into a chain. A join is skipped if it
+        would close a cycle, or give a component more than 2 neighbours: those
+        components are not placed next to each other.
         """
-        matching_per_component: dict[Component, list[Component]] = {}
-        for conduit in model.conduits:
-            if not self.connects_matching_timelines(conduit):
-                continue
-            sender = self._ancestor_of(model.components[conduit.sending_component()])
-            receiver = self._ancestor_of(
-                model.components[conduit.receiving_component()]
-            )
-            if sender and receiver and sender is not receiver:
-                for a, b in [(sender, receiver), (receiver, sender)]:
-                    if b not in matching_per_component.setdefault(a, []):
-                        matching_per_component[a].append(b)
+        # Step 1: join the components with matching timelines into chains
+        chain_of: dict[Component, list[Component]] = {}
+        for matching in model.matching_timelines or []:
+            timelines = [matching.head, *matching.matches]
+            components = [self._component_of(tl) for tl in timelines]
+            components = list(dict.fromkeys(c for c in components if c is not None))
+            if len(components) < 2:
+                continue  # Nothing to join below our timeline
+            head, *others = components
+            for other in sorted(others, key=self.components.index):
+                chain1 = chain_of.get(head, [head])
+                chain2 = chain_of.get(other, [other])
+                ends = {chain1[0], chain1[-1], chain2[0], chain2[-1]}
+                if chain1 is chain2 or not {head, other} <= ends:
+                    # Already in one chain (joining would close a cycle), or one is in
+                    # the middle of its chain (it would get more than 2 neighbours)
+                    continue
 
-        for comp, others in matching_per_component.items():
-            if len(others) > 2:
-                names = ", ".join(str(other.name) for other in others)
-                raise RuntimeError(
-                    f"Unsupported coupling graph: component '{comp.name}' has "
-                    f"matching timelines with {len(others)} components ({names}), "
-                    "but we support no more than 2."
-                )
+                # Join the chains, with head and other next to each other
+                if chain1[-1] is not head:
+                    chain1.reverse()
+                if chain2[0] is not other:
+                    chain2.reverse()
+                chain = chain1 + chain2
+                chain_of.update(dict.fromkeys(chain, chain))
 
+        # Step 2: a group per chain and per other component, in the order of the yMMSL
+        # file. A chain is placed at its component that comes first.
         component_groups = []
-        done = set()
         for component in self.components:
-            if component in done:
-                continue
-            if len(matching_per_component.get(component, [])) > 1:
-                # We'll get back to this component later, the first component in the
-                # group should be one with only a single matching timeline
-                continue
-
-            group = []
-            next_component = component
-            while next_component is not None:
-                group.append(next_component)
-                component = next_component
-                next_component = None
-                for comp in matching_per_component.get(component, []):
-                    if comp not in group:
-                        assert next_component is None
-                        next_component = comp
-            component_groups.append(group)
-            done.update(group)
-
-        # Sanity check
-        if len(done) != len(self.components):
-            raise RuntimeError(
-                "Could not assign components into groups, this may be a bug or an "
-                "unsupported coupling graph."
-            )
+            chain = chain_of.get(component, [component])
+            if chain in component_groups:
+                continue  # A chain that is added already
+            if component is chain[-1]:
+                chain.reverse()
+            component_groups.append(chain)
         return component_groups
 
     def _ancestor_of(self, component: Component) -> Component | None:
@@ -216,6 +207,19 @@ class TimelineTree:
             return self.children[subtl[0]].parent_components[0]
         except ValueError:  # component is not in a subtimeline
             return None
+
+    def _component_of(self, timeline: Timeline) -> Component | None:
+        """Get the component in our timeline that a timeline below ours belongs to: the
+        component with that subtimeline, or the one it is below. None if the timeline is
+        not below ours."""
+        try:
+            subtl = timeline.relative_to(self.timeline)
+        except ValueError:  # timeline is not below ours
+            return None
+        if len(subtl) == 0 or subtl[0] not in self.children:
+            return None  # timeline is ours, or has no O_I and S ports (and conduits)
+        # yMMSL names each subtimeline after its component, so it has one parent
+        return self.children[subtl[0]].parent_components[0]
 
     def _finit_dependencies(self, model: Model) -> set[tuple[Component, Component]]:
         """Determine dependencies resulting from conduits connected to F_INIT ports.
