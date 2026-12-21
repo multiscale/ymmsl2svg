@@ -41,8 +41,9 @@ _ALLOWED_HOSTS = {"localhost", "127.0.0.1"}
 class Viewer:
     """Renders the yMMSL file on every save and pushes the result to browsers."""
 
-    def __init__(self, ymmsl_file: Path) -> None:
+    def __init__(self, ymmsl_file: Path, model: str | None = None) -> None:
         self.ymmsl_file = ymmsl_file.absolute()
+        self.model = model
         self.state: dict[str, Any] = {}
         self._last_svg: str | None = None
         self._stop = threading.Event()
@@ -75,7 +76,7 @@ class Viewer:
     def render(self) -> None:
         """Render the file and push the result (or the error) to all browsers."""
         try:
-            self._last_svg = str(ymmsl2svg(self.ymmsl_file))
+            self._last_svg = str(ymmsl2svg(self.ymmsl_file, self.model))
             error = None
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
@@ -179,15 +180,18 @@ def make_server(viewer: Viewer, port: int) -> _Server:
         ) from exc
 
 
-def serve(ymmsl_file: Path, port: int, open_browser: bool) -> None:
+def serve(
+    ymmsl_file: Path, port: int, open_browser: bool, model: str | None = None
+) -> None:
     """Run the live viewer server until interrupted with Ctrl-C.
 
     Args:
         ymmsl_file: The yMMSL file to watch and render.
         port: Loopback TCP port to serve on.
         open_browser: Open a browser at the URL once serving.
+        model: Name of the model to draw, if the file has more than one root model.
     """
-    viewer = Viewer(ymmsl_file)
+    viewer = Viewer(ymmsl_file, model)
     server = make_server(viewer, port)
     viewer.start()
     url = f"http://127.0.0.1:{port}/"
