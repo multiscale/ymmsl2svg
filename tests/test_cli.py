@@ -3,7 +3,7 @@ from pathlib import Path
 from click.testing import CliRunner
 
 from ymmsl2svg import cli
-from ymmsl2svg.settings import Settings, settings
+from ymmsl2svg._settings import Settings, settings
 
 ymmsl_file = Path(__file__).parent / "configurations" / "simple-dispatch.ymmsl"
 
