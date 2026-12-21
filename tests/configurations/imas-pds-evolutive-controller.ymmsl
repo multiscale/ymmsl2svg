@@ -1,0 +1,96 @@
+ymmsl_version: v0.2
+description: >
+  Evolutive controller workflow from IMAS-PDS, the example in issue #47: many
+  parallel conduits between the same components.
+  Source: https://github.com/iterorganization/IMAS-PDS/blob/develop/workflows/evolutive_controller/workflow.ymmsl
+  (LGPL). Only the model structure is kept: the imports, implementations and
+  resources are left out, since they need the IMAS-PDS YMMSL_PATH to resolve.
+  Changes needed to pass the timeline checks of yMMSL v0.2:
+  source sends on o_f instead of o_i (upstream sets source.iterative: False, so it
+  sends once); temporal_coupler gets one timeline per side, like a timescale bridge;
+  and matching_timelines are added for the bridge and for the interact coupling
+  between nice_evo_rd and magnetic_controller.
+models:
+  evolutive_controller:
+    components:
+      source:
+        description: NICE-reconstructed equilibrium from a completed inverse_convergence run
+        ports:
+          o_f: equilibrium_out
+      waveform_editor:
+        description: waveform editor
+        ports:
+          f_init: equilibrium_in
+          o_f: equilibrium_out core_sources_out core_profiles_out wall_out pf_passive_out iron_core_out pf_active_out
+      torax:
+        description: transport
+        ports:
+          f_init: equilibrium_in_f core_profiles_in_f core_sources_in_f
+          s: equilibrium_in_s
+          o_i: equilibrium_out_i core_profiles_out_i
+      nice_evo_rd:
+        description: nice evolutive free-boundary + resistive-diffusion solve
+        ports:
+          f_init: equilibrium_f_init wall_f_init pf_active_f_init pf_passive_f_init iron_core_f_init core_profiles_f_init
+          s: equilibrium_s pf_active_s core_profiles_s
+          o_i: equilibrium_o_i pf_active_o_i
+      magnetic_controller:
+        description: PCSSP magnetic (SCDDS) controller
+        ports:
+          f_init: equilibrium_in_f pf_active_in_f
+          s: equilibrium_in_s pf_active_in_s
+          o_i: pf_active_out_i
+      sink_equilibrium:
+        description: sink -- NICE evolutive outputs
+        ports:
+          f_init: equilibrium_in pf_active_in
+      sink_transport:
+        description: sink -- TORAX outputs
+        ports:
+          f_init: equilibrium_in core_profiles_in
+      sink_control:
+        description: sink -- controller outputs
+        ports:
+          f_init: pf_active_in
+      recorder_equilibrium:
+        description: distill recorder (NICE evo_rd outputs)
+        ports:
+          f_init: equilibrium_in pf_active_in
+      recorder_transport:
+        description: distill recorder (TORAX per-step outputs)
+        ports:
+          f_init: equilibrium_in core_profiles_in
+      temporal_coupler:
+        description: temporal coupler between torax and nice_evo_rd equilibrium feedback loop
+        ports:
+          timeline a:
+            s: a_in_equilibrium a_in_core_profiles
+            o_i: a_out_equilibrium
+          timeline b:
+            s: b_in_equilibrium
+            o_i: b_out_equilibrium b_out_core_profiles
+    matching_timelines:
+      torax: temporal_coupler.a
+      nice_evo_rd: [temporal_coupler.b, magnetic_controller]
+    conduits:
+      source.equilibrium_out: waveform_editor.equilibrium_in
+
+      waveform_editor.equilibrium_out: [torax.equilibrium_in_f, magnetic_controller.equilibrium_in_f, nice_evo_rd.equilibrium_f_init]
+      waveform_editor.pf_active_out: [magnetic_controller.pf_active_in_f, nice_evo_rd.pf_active_f_init]
+      waveform_editor.wall_out: nice_evo_rd.wall_f_init
+      waveform_editor.pf_passive_out: nice_evo_rd.pf_passive_f_init
+      waveform_editor.iron_core_out: nice_evo_rd.iron_core_f_init
+      waveform_editor.core_profiles_out: [torax.core_profiles_in_f, nice_evo_rd.core_profiles_f_init]
+      waveform_editor.core_sources_out: torax.core_sources_in_f
+
+      torax.equilibrium_out_i: [temporal_coupler.a_in_equilibrium, sink_transport.equilibrium_in, recorder_transport.equilibrium_in]
+      torax.core_profiles_out_i: [temporal_coupler.a_in_core_profiles, sink_transport.core_profiles_in, recorder_transport.core_profiles_in]
+
+      temporal_coupler.a_out_equilibrium: torax.equilibrium_in_s
+      temporal_coupler.b_out_equilibrium: nice_evo_rd.equilibrium_s
+      temporal_coupler.b_out_core_profiles: nice_evo_rd.core_profiles_s
+
+      nice_evo_rd.equilibrium_o_i: [temporal_coupler.b_in_equilibrium, magnetic_controller.equilibrium_in_s, sink_equilibrium.equilibrium_in, recorder_equilibrium.equilibrium_in]
+      nice_evo_rd.pf_active_o_i: [magnetic_controller.pf_active_in_s, sink_equilibrium.pf_active_in, recorder_equilibrium.pf_active_in]
+
+      magnetic_controller.pf_active_out_i: [nice_evo_rd.pf_active_s, sink_control.pf_active_in]
