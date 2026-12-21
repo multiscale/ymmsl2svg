@@ -70,22 +70,20 @@ ymmsl2svg workflow.ymmsl -o workflow.svg
 ```
 
 If the file contains more than one root model (a model that isn't used as the
-implementation of a component), choose the one to draw with `-m/--model`, for both
-`ymmsl2svg` and `ymmsl2svg-live`:
+implementation of a component), choose the one to draw with `-m/--model`, for example:
 
 ```bash
 ymmsl2svg workflow.ymmsl -o workflow.svg --model my_model
 ```
 
-The drawing settings can be set on the command line, of both `ymmsl2svg` and
-`ymmsl2svg-live`. For example:
+The generated SVG can be customized by changing settings on the command line.
+For example:
 
 ```bash
 ymmsl2svg workflow.ymmsl -o workflow.svg --collapse-conduits --component-width 150
 ```
 
-`ymmsl2svg --help` lists all options and settings, with what each one does and its
-default.
+Use `ymmsl2svg --help` to list the available options and their descriptions.
 
 ### Live viewer
 
@@ -93,7 +91,7 @@ default.
 every time you save the file, so you can edit yMMSL in your favourite text editor with
 a live preview next to it. If you save a file with errors, the error message appears
 above the last working diagram. If there is no working diagram yet, you see just the
-error until you fix it. It works on Linux, macOS and Windows (including WSL).
+error until you fix it.
 
 To use it on your own computer, run:
 
@@ -106,7 +104,8 @@ the address printed in the terminal, `http://127.0.0.1:8765`, into your browser.
 `--no-open-browser` if you don't want a browser to open automatically. If that address
 is already in use, choose another number with `--port`, for example `--port 12345`.
 
-Run `ymmsl2svg-live --help` for all options.
+`ymmsl2svg-live` takes the same `-m/--model` option and drawing settings as
+`ymmsl2svg`. Run `ymmsl2svg-live --help` for all options.
 
 ### Python API
 
