@@ -1,0 +1,52 @@
+ymmsl_version: v0.2
+description: triple timescale bridge
+models:
+  interact:
+    components:
+      A:
+        description: A
+        ports:
+          o_i: output
+          s: input
+      bridgeCA:
+        description: timescale bridge
+        ports:
+          timeline A:
+            o_i: a_out
+          timeline C:
+            s: c_in
+      C:
+        description: C
+        ports:
+          o_i: output
+          s: input
+      bridgeBC:
+        description: timescale bridge
+        ports:
+          timeline C:
+            o_i: c_out
+          timeline B:
+            s: b_in
+      B:
+        description: B
+        ports:
+          o_i: output
+          s: input
+      bridgeAB:
+        description: timescale bridge
+        ports:
+          timeline B:
+            o_i: b_out
+          timeline A:
+            s: a_in
+    matching_timelines:
+      C: [bridgeCA.C, bridgeBC.C]
+      B: [bridgeAB.B, bridgeBC.B]
+      A: [bridgeAB.A, bridgeCA.A]
+    conduits:
+      A.output: bridgeAB.a_in
+      bridgeAB.b_out: B.input
+      B.output: bridgeBC.b_in
+      bridgeBC.c_out: C.input
+      C.output: bridgeCA.c_in
+      bridgeCA.a_out: A.input

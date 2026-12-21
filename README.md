@@ -162,9 +162,6 @@ and no SVG is generated, while for others the generated SVG is incomplete.
 
 An exception is raised for:
 
-- a component with matching timelines with more than two other components:
-  components with matching timelines are drawn side by side in a row, so each can have
-  at most two such partners;
 - an F_INIT conduit between two components in the same row of components with
   matching timelines;
 - F_INIT conduits that form a cycle between groups of components with matching
