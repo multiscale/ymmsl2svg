@@ -80,8 +80,9 @@ provides a brief overview of missing features that we would like to implement in
 future: 
 
 - **Missing yMMSL features**
-  - Visualize a component whose timelines match those of more than two other
-    components. <sup>[1](#footnote1)</sup>
+  - Place all components with matching timelines next to each other, when a component's
+    timelines match those of more than two other components, or matching timelines form
+    a cycle. <sup>[1](#footnote1)</sup>
   - Visualize O_I and S ports of models. <sup>[2](#footnote2)</sup>
 - **Command Line Interface**
   - Allow selecting a specific model in the yMMSL configuration (currently only the
@@ -92,8 +93,8 @@ future:
   - Interactive highlight of connected conduits when hovering over components or ports.
   - Add an option to draw parallel components under each other.
 
-<a name="footnote1">1</a>: The SVG generation currently fails for models containing
-this.<br/>
+<a name="footnote1">1</a>: An SVG is generated for models containing this, but those
+components are not all placed next to each other.<br/>
 <a name="footnote2">2</a>: An SVG is generated for models containing this, but a warning
 is logged and the visualization is not complete.<br/>
 
