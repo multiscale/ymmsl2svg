@@ -35,13 +35,12 @@ def _apply_setting(_ctx: click.Context, param: click.Parameter, value: object) -
     setattr(settings, param.name, value)
 
 
-def model_option(command: Callable) -> Callable:
-    """Add the -m/--model option to a click command."""
-    return click.option(
-        "-m",
-        "--model",
-        help="Draw the specified model, which must be present in the yMMSL file.",
-    )(command)
+model_option = click.option(
+    "-m",
+    "--model",
+    help="Draw the specified model, which must be present in the yMMSL file.",
+)
+"""Add the -m/--model option to a click command."""
 
 
 def settings_options(command: Callable) -> Callable:
