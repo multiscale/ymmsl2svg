@@ -48,6 +48,9 @@ in the yMMSL documentation.
 
 [![Interact coupling](examples/timescale-bridge.svg)](https://raw.githubusercontent.com/multiscale/ymmsl2svg/refs/heads/main/examples/timescale-bridge.svg)
 
+**Note:** MUSCLE3's built-in `muscle_settings_in` port is only drawn if a conduit is
+connected to it, and it is always the first F_INIT port of its component.
+
 ## Installation
 
 `ymmsl2svg` is [available on PyPI](https://pypi.org/project/ymmsl2svg/) and can be
@@ -135,6 +138,23 @@ take an optional `model` argument, like the `--model` option on the command line
 
 The settings have the same names as the command line options, with underscores:
 `--component-width` becomes `settings.component_width`.
+
+### Dependency graph
+
+With `--collapse-conduits` (or `settings.collapse_conduits = True`), parallel conduits
+are bundled, so there is one conduit per dependency between two components instead of
+one per pair of ports. This gives a dependency graph of the components. The ports of
+bundled conduits are merged into one port, named after the ports it replaces joined
+with `__`, so its tooltip lists them. Ports without conduits are left out.
+
+For example, the evolutive controller workflow from
+[IMAS-PDS](https://github.com/iterorganization/IMAS-PDS), without this setting:
+
+[![Evolutive controller workflow](examples/imas-pds-evolutive-controller.svg)](https://raw.githubusercontent.com/multiscale/ymmsl2svg/refs/heads/main/examples/imas-pds-evolutive-controller.svg)
+
+And with `--collapse-conduits`:
+
+[![Evolutive controller workflow with collapsed conduits](examples/imas-pds-evolutive-controller-collapsed.svg)](https://raw.githubusercontent.com/multiscale/ymmsl2svg/refs/heads/main/examples/imas-pds-evolutive-controller-collapsed.svg)
 
 ## Not supported
 
