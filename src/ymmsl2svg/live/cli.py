@@ -5,7 +5,7 @@ from pathlib import Path
 
 import click
 
-from ymmsl2svg.cli import settings_options
+from ymmsl2svg.cli import model_option, settings_options
 from ymmsl2svg.live import server
 
 
@@ -20,9 +20,10 @@ from ymmsl2svg.live import server
     show_default=True,
     help="Open a browser at the URL once serving.",
 )
+@model_option
 @settings_options
 @click.version_option(package_name="ymmsl2svg")
-def main(ymmsl_file: Path, port: int, open_browser: bool) -> None:
+def main(ymmsl_file: Path, port: int, open_browser: bool, model: str | None) -> None:
     """Show YMMSL_FILE in your browser and re-render it on every save.
 
     Runs until interrupted with Ctrl-C.
@@ -33,7 +34,7 @@ def main(ymmsl_file: Path, port: int, open_browser: bool) -> None:
     )
     logging.getLogger("ymmsl2svg").setLevel(logging.INFO)
     try:
-        server.serve(ymmsl_file, port, open_browser)
+        server.serve(ymmsl_file, port, open_browser, model)
     except RuntimeError as exc:
         raise click.ClickException(str(exc)) from exc
 
