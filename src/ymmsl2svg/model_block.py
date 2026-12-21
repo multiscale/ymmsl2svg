@@ -7,7 +7,7 @@ from ymmsl.v0_2 import Conduit, Identifier, Model, Operator, Port
 
 from ymmsl2svg.base import SvgBlock
 from ymmsl2svg.conduit_router import ConduitRouter
-from ymmsl2svg.settings import settings
+from ymmsl2svg._settings import settings
 from ymmsl2svg.timeline_block import TimelineBlock
 from ymmsl2svg.timeline_layer import TimelineLayer
 from ymmsl2svg.timeline_tree import build_timeline_tree

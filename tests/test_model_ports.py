@@ -7,8 +7,8 @@ from pathlib import Path
 import ymmsl
 from ymmsl.v0_2 import Configuration, Reference, resolve
 
+from ymmsl2svg._settings import settings
 from ymmsl2svg.model_block import ModelBlock
-from ymmsl2svg.settings import settings
 
 test_ymmsl_folder = Path(__file__).parent / "configurations"
 SIMPLE_DISPATCH = test_ymmsl_folder / "simple-dispatch.ymmsl"

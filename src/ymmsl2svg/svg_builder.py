@@ -7,7 +7,7 @@ import svg
 from ymmsl.v0_2 import Model
 
 from ymmsl2svg.model_block import ModelBlock
-from ymmsl2svg.settings import settings
+from ymmsl2svg._settings import settings
 
 
 def _get_style() -> str:

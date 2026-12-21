@@ -23,7 +23,7 @@ from typing import Literal
 import svg
 from ymmsl.v0_2 import Conduit, Reference
 
-from ymmsl2svg.settings import settings
+from ymmsl2svg._settings import settings
 
 Side = Literal["left", "right", "up", "down"]
 """Direction in which a conduit leaves a lane, perpendicular to the lane."""
