@@ -190,7 +190,7 @@ class TimelineTree:
             chain = chain_of.get(component, [component])
             if chain in component_groups:
                 continue  # A chain that is added already
-            if component is not chain[0]:
+            if component is chain[-1]:
                 chain.reverse()
             component_groups.append(chain)
         return component_groups
